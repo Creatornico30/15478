@@ -3,10 +3,10 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Cotizador Automático | Catálogo Parametrizable</title>
+    <title>Cotizador Automático v2 | Catálogo Parametrizable</title>
     <meta
       name="description"
-      content="Aplicación estándar de cotización automática con catálogo parametrizable de servicios, precios, cantidades y sistema de medidas."
+      content="Aplicación estándar de cotización automática con catálogo parametrizable, precios, sistema de medidas, descuentos por volumen, combos y control automático de stock."
     />
     <meta name="theme-color" content="#070b12" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -20,7 +20,7 @@
         --bg: #070b12;
         --bg-panel: #0e1626;
         --surface: rgba(255, 255, 255, 0.045);
-        --surface-hover: rgba(255, 255, 255, 0.075);
+        --surface-hover: rgba(255, 255, 255, 0.08);
         --surface-input: #0b1220;
         --txt: #eef3ff;
         --muted: #a6b4d4;
@@ -33,16 +33,8 @@
         --radius: 16px;
         --shadow: 0 14px 40px rgba(2, 8, 20, 0.48);
       }
-
-      * {
-        box-sizing: border-box;
-      }
-
-      html {
-        background: var(--bg);
-        scroll-behavior: smooth;
-      }
-
+      * { box-sizing: border-box; }
+      html { background: var(--bg); scroll-behavior: smooth; }
       body {
         margin: 0;
         min-height: 100vh;
@@ -51,805 +43,291 @@
         background: radial-gradient(circle at 88% 0%, #16294d 0%, #0d1730 28%, var(--bg) 62%);
         line-height: 1.45;
       }
-
       .skip-link {
-        position: absolute;
-        left: -9999px;
-        top: 0;
-        z-index: 500;
-        padding: 0.7rem 1rem;
-        background: var(--brand);
-        color: #071224;
-        font-weight: 700;
-        text-decoration: none;
-        border-radius: 0 0 10px 0;
+        position: absolute; left: -9999px; top: 0; z-index: 500;
+        padding: 0.7rem 1rem; background: var(--brand); color: #071224;
+        font-weight: 700; text-decoration: none; border-radius: 0 0 10px 0;
       }
-      .skip-link:focus {
-        left: 0;
+      .skip-link:focus { left: 0; }
+      a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {
+        outline: 2px solid var(--brand); outline-offset: 2px;
       }
-
-      a:focus-visible,
-      button:focus-visible,
-      input:focus-visible,
-      select:focus-visible,
-      textarea:focus-visible {
-        outline: 2px solid var(--brand);
-        outline-offset: 2px;
-      }
-
-      h1, h2, h3, h4 {
-        margin: 0;
-        font-family: Manrope, Inter, sans-serif;
-      }
+      h1, h2, h3, h4 { margin: 0; font-family: Manrope, Inter, sans-serif; }
       p { margin: 0; }
       .hidden { display: none !important; }
       .muted { color: var(--muted); }
-      .small { font-size: 0.85rem; }
+      .small { font-size: 0.84rem; }
       .mono { font-variant-numeric: tabular-nums; }
-
-      .container {
-        width: min(1240px, 94vw);
-        margin: 0 auto;
-      }
+      .container { width: min(1260px, 94vw); margin: 0 auto; }
 
       /* Topbar */
       .topbar {
-        position: sticky;
-        top: 0;
-        z-index: 120;
+        position: sticky; top: 0; z-index: 120;
         backdrop-filter: blur(14px);
-        background: rgba(6, 10, 18, 0.86);
+        background: rgba(6, 10, 18, 0.88);
         border-bottom: 1px solid var(--line);
       }
-
       .topbar-inner {
-        min-height: 70px;
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 1rem;
-        padding: 0.5rem 0;
+        min-height: 70px; display: flex; align-items: center;
+        justify-content: space-between; gap: 1rem; padding: 0.5rem 0;
       }
-
-      .brand-wrap {
-        display: flex;
-        align-items: center;
-        gap: 0.7rem;
-        min-width: 0;
-      }
-
+      .brand-wrap { display: flex; align-items: center; gap: 0.7rem; min-width: 0; }
       .brand-mark {
-        width: 36px;
-        height: 36px;
-        border-radius: 11px;
+        width: 36px; height: 36px; border-radius: 11px;
         background: linear-gradient(135deg, var(--brand), var(--brand-2));
-        color: #061221;
-        font-family: Manrope, sans-serif;
-        font-weight: 800;
-        display: grid;
-        place-items: center;
-        flex: 0 0 auto;
+        color: #061221; font-family: Manrope, sans-serif; font-weight: 800;
+        display: grid; place-items: center; flex: 0 0 auto;
       }
-
-      .brand-title {
-        font-family: Manrope, sans-serif;
-        font-weight: 800;
-        font-size: 1.08rem;
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
-      }
-
-      .brand-sub {
-        font-size: 0.78rem;
-        color: var(--muted);
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
-      }
-
+      .brand-title { font-family: Manrope, sans-serif; font-weight: 800; font-size: 1.08rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .brand-sub { font-size: 0.78rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
       .mode-switch {
-        display: inline-flex;
-        padding: 0.25rem;
-        border-radius: 999px;
-        border: 1px solid var(--line);
-        background: rgba(255, 255, 255, 0.04);
-        gap: 0.2rem;
-        flex-shrink: 0;
+        display: inline-flex; padding: 0.25rem; border-radius: 999px;
+        border: 1px solid var(--line); background: rgba(255,255,255,0.04); gap: 0.2rem; flex-shrink: 0;
       }
-
       .mode-btn {
-        border: 0;
-        background: transparent;
-        color: var(--muted);
-        padding: 0.48rem 0.95rem;
-        border-radius: 999px;
-        font: inherit;
-        font-size: 0.88rem;
-        font-weight: 600;
-        cursor: pointer;
-        transition: background 0.18s ease, color 0.18s ease;
+        border: 0; background: transparent; color: var(--muted);
+        padding: 0.48rem 0.95rem; border-radius: 999px;
+        font: inherit; font-size: 0.88rem; font-weight: 600; cursor: pointer;
       }
+      .mode-btn.active { background: linear-gradient(90deg, var(--brand), #79b7ff); color: #071224; }
 
-      .mode-btn.active {
-        background: linear-gradient(90deg, var(--brand), #79b7ff);
-        color: #071224;
-      }
-
-      /* Banner demo */
       .env-banner {
-        margin-top: 1rem;
-        padding: 0.65rem 0.95rem;
-        border-radius: 12px;
+        margin-top: 0.9rem; padding: 0.65rem 0.95rem; border-radius: 12px;
         border: 1px solid rgba(255, 190, 77, 0.45);
-        background: rgba(255, 190, 77, 0.12);
-        color: #fff2d6;
-        font-size: 0.86rem;
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 0.75rem;
-        flex-wrap: wrap;
+        background: rgba(255, 190, 77, 0.12); color: #fff2d6;
+        font-size: 0.85rem;
       }
 
       /* Hero */
-      .hero {
-        padding: 2rem 0 1.35rem;
-        display: grid;
-        gap: 0.75rem;
-      }
-
-      .hero h1 {
-        font-size: clamp(1.75rem, 3.8vw, 2.7rem);
-        line-height: 1.08;
-      }
-
-      .hero p {
-        max-width: 72ch;
-        color: var(--muted);
-        font-size: 1rem;
-      }
-
-      .meta-chips {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 0.45rem;
-        margin-top: 0.25rem;
-      }
-
+      .hero { padding: 1.8rem 0 1.2rem; display: grid; gap: 0.65rem; }
+      .hero h1 { font-size: clamp(1.7rem, 3.6vw, 2.65rem); line-height: 1.08; }
+      .hero p { max-width: 74ch; color: var(--muted); }
+      .meta-chips { display: flex; flex-wrap: wrap; gap: 0.45rem; margin-top: 0.2rem; }
       .chip {
-        display: inline-flex;
-        align-items: center;
-        gap: 0.35rem;
-        padding: 0.32rem 0.7rem;
-        border-radius: 999px;
-        border: 1px solid var(--line);
-        background: var(--surface);
-        color: var(--muted);
-        font-size: 0.82rem;
+        display: inline-flex; align-items: center; gap: 0.35rem;
+        padding: 0.3rem 0.7rem; border-radius: 999px;
+        border: 1px solid var(--line); background: var(--surface);
+        color: var(--muted); font-size: 0.81rem;
       }
-
-      .chip.accent {
-        border-color: rgba(54, 214, 168, 0.4);
-        background: rgba(54, 214, 168, 0.12);
-        color: #b7f6e2;
-      }
+      .chip.accent { border-color: rgba(54,214,168,0.45); background: rgba(54,214,168,0.12); color: #b7f6e2; }
+      .chip.warn { border-color: rgba(255,190,77,0.45); background: rgba(255,190,77,0.12); color: #ffe7b8; }
 
       /* Buttons */
       .btn {
-        border: 0;
-        border-radius: 11px;
-        padding: 0.65rem 1rem;
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        gap: 0.4rem;
-        font: inherit;
-        font-size: 0.9rem;
-        font-weight: 700;
-        cursor: pointer;
-        text-decoration: none;
-        transition: opacity 0.18s ease, transform 0.15s ease, background 0.18s ease;
+        border: 0; border-radius: 11px; padding: 0.62rem 0.96rem;
+        display: inline-flex; align-items: center; justify-content: center; gap: 0.38rem;
+        font: inherit; font-size: 0.89rem; font-weight: 700; cursor: pointer; text-decoration: none;
+        transition: opacity 0.18s ease, transform 0.15s ease;
       }
       .btn:hover:not(:disabled) { transform: translateY(-1px); }
       .btn:disabled { opacity: 0.55; cursor: not-allowed; }
-      .btn-sm { padding: 0.45rem 0.72rem; font-size: 0.82rem; border-radius: 9px; }
+      .btn-sm { padding: 0.42rem 0.7rem; font-size: 0.8rem; border-radius: 9px; }
       .btn-primary { background: linear-gradient(90deg, var(--brand), #7dbbff); color: #061224; }
       .btn-secondary { background: linear-gradient(90deg, var(--brand-2), #67e7c2); color: #052016; }
       .btn-ghost { background: var(--surface); color: var(--txt); border: 1px solid var(--line); }
       .btn-ghost:hover:not(:disabled) { background: var(--surface-hover); }
-      .btn-danger { background: rgba(255, 107, 138, 0.16); color: #ffd1dc; border: 1px solid rgba(255, 107, 138, 0.45); }
+      .btn-danger { background: rgba(255,107,138,0.16); color: #ffd1dc; border: 1px solid rgba(255,107,138,0.45); }
       .btn-block { width: 100%; }
 
-      /* Client Quoter Layout */
+      /* Combos Banner */
+      .combos-section { margin-bottom: 1.15rem; display: grid; gap: 0.65rem; }
+      .combos-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 0.8rem; }
+      .combo-card {
+        border-radius: 14px; padding: 0.95rem;
+        border: 1px solid rgba(255, 190, 77, 0.42);
+        background: linear-gradient(155deg, rgba(255, 190, 77, 0.16), rgba(94, 167, 255, 0.08));
+        display: flex; flex-direction: column; justify-content: space-between; gap: 0.65rem;
+      }
+      .combo-card.active-pkg {
+        border-color: rgba(54, 214, 168, 0.75);
+        background: linear-gradient(155deg, rgba(54, 214, 168, 0.18), rgba(94, 167, 255, 0.1));
+      }
+      .combo-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 0.5rem; }
+      .combo-desc { color: #e8eefc; font-size: 0.84rem; }
+
+      /* Layout */
       .quoter-layout {
-        display: grid;
-        grid-template-columns: minmax(0, 1.45fr) minmax(320px, 0.9fr);
-        gap: 1.25rem;
-        align-items: start;
-        padding-bottom: 3rem;
+        display: grid; grid-template-columns: minmax(0, 1.48fr) minmax(325px, 0.92fr);
+        gap: 1.2rem; align-items: start; padding-bottom: 3rem;
       }
-
       .panel {
-        background: var(--surface);
-        border: 1px solid var(--line);
-        border-radius: var(--radius);
-        padding: 1.1rem;
-        box-shadow: var(--shadow);
+        background: var(--surface); border: 1px solid var(--line);
+        border-radius: var(--radius); padding: 1.05rem; box-shadow: var(--shadow);
       }
-
-      .toolbar {
-        display: flex;
-        gap: 0.7rem;
-        flex-wrap: wrap;
-        align-items: center;
-        margin-bottom: 0.85rem;
-      }
-
-      .search-input {
-        flex: 1 1 220px;
-      }
-
-      .cat-bar {
-        display: flex;
-        gap: 0.45rem;
-        flex-wrap: wrap;
-        margin-bottom: 1rem;
-      }
-
+      .toolbar { display: flex; gap: 0.65rem; flex-wrap: wrap; align-items: center; margin-bottom: 0.8rem; }
+      .search-input { flex: 1 1 220px; }
+      .cat-bar { display: flex; gap: 0.45rem; flex-wrap: wrap; margin-bottom: 0.95rem; }
       .pill {
-        border: 1px solid var(--line);
-        background: rgba(255, 255, 255, 0.03);
-        color: var(--muted);
-        border-radius: 999px;
-        padding: 0.36rem 0.78rem;
-        font: inherit;
-        font-size: 0.83rem;
-        font-weight: 600;
-        cursor: pointer;
+        border: 1px solid var(--line); background: rgba(255,255,255,0.03);
+        color: var(--muted); border-radius: 999px; padding: 0.34rem 0.78rem;
+        font: inherit; font-size: 0.82rem; font-weight: 600; cursor: pointer;
       }
-      .pill.active {
-        background: rgba(94, 167, 255, 0.2);
-        border-color: rgba(94, 167, 255, 0.55);
-        color: var(--txt);
-      }
+      .pill.active { background: rgba(94,167,255,0.2); border-color: rgba(94,167,255,0.55); color: var(--txt); }
 
-      .service-grid {
-        display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 0.85rem;
-      }
-
+      .service-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.85rem; }
       .service-card {
-        display: flex;
-        flex-direction: column;
-        justify-content: space-between;
-        gap: 0.85rem;
-        padding: 1rem;
-        border-radius: 14px;
-        border: 1px solid var(--line);
-        background: rgba(11, 18, 32, 0.72);
-        transition: border-color 0.2s ease, transform 0.18s ease;
+        display: flex; flex-direction: column; justify-content: space-between; gap: 0.8rem;
+        padding: 0.98rem; border-radius: 14px; border: 1px solid var(--line);
+        background: rgba(11, 18, 32, 0.74);
       }
-
-      .service-card:hover {
-        border-color: var(--line-strong);
-        transform: translateY(-2px);
-      }
-
       .service-card.in-cart {
         border-color: rgba(54, 214, 168, 0.65);
-        background: linear-gradient(160deg, rgba(54, 214, 168, 0.09), rgba(11, 18, 32, 0.82));
+        background: linear-gradient(160deg, rgba(54,214,168,0.09), rgba(11,18,32,0.84));
       }
-
-      .service-top {
-        display: flex;
-        justify-content: space-between;
-        align-items: flex-start;
-        gap: 0.5rem;
-        margin-bottom: 0.45rem;
-      }
-
+      .service-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 0.45rem; margin-bottom: 0.4rem; }
       .badge {
-        display: inline-flex;
-        align-items: center;
-        padding: 0.2rem 0.55rem;
-        border-radius: 999px;
-        font-size: 0.74rem;
-        font-weight: 600;
-        border: 1px solid var(--line);
-        color: var(--muted);
-        background: rgba(255, 255, 255, 0.04);
+        display: inline-flex; align-items: center; padding: 0.2rem 0.55rem;
+        border-radius: 999px; font-size: 0.73rem; font-weight: 600;
+        border: 1px solid var(--line); color: var(--muted); background: rgba(255,255,255,0.04);
       }
-      .badge-ok { border-color: rgba(54, 214, 168, 0.45); color: #9af3d7; background: rgba(54, 214, 168, 0.12); }
-      .badge-warn { border-color: rgba(255, 190, 77, 0.45); color: #ffe0a3; background: rgba(255, 190, 77, 0.12); }
-      .badge-out { border-color: rgba(255, 107, 138, 0.45); color: #ffc6d3; background: rgba(255, 107, 138, 0.14); }
-
-      .service-card h3 {
-        font-size: 1.02rem;
-        margin-bottom: 0.3rem;
+      .badge-ok { border-color: rgba(54,214,168,0.45); color: #9af3d7; background: rgba(54,214,168,0.12); }
+      .badge-warn { border-color: rgba(255,190,77,0.45); color: #ffe0a3; background: rgba(255,190,77,0.12); }
+      .badge-out { border-color: rgba(255,107,138,0.45); color: #ffc6d3; background: rgba(255,107,138,0.14); }
+      .price-row { display: flex; align-items: baseline; gap: 0.35rem; flex-wrap: wrap; margin: 0.3rem 0 0.4rem; }
+      .price-val { font-size: 1.18rem; font-weight: 800; color: #f4f8ff; font-variant-numeric: tabular-nums; }
+      .price-unit { color: var(--brand-2); font-weight: 600; font-size: 0.84rem; }
+      .tiers-row { display: flex; flex-wrap: wrap; gap: 0.32rem; margin-top: 0.45rem; }
+      .tier-chip {
+        font-size: 0.72rem; padding: 0.16rem 0.48rem; border-radius: 6px;
+        border: 1px solid rgba(94,167,255,0.35); background: rgba(94,167,255,0.1); color: #c7e0ff;
       }
+      .tier-chip.hit { border-color: rgba(54,214,168,0.65); background: rgba(54,214,168,0.18); color: #b7f6e2; font-weight: 700; }
 
-      .price-row {
-        display: flex;
-        align-items: baseline;
-        gap: 0.35rem;
-        flex-wrap: wrap;
-        margin-bottom: 0.45rem;
-      }
-
-      .price-val {
-        font-size: 1.2rem;
-        font-weight: 800;
-        color: #f4f8ff;
-        font-variant-numeric: tabular-nums;
-      }
-
-      .price-unit {
-        color: var(--brand-2);
-        font-weight: 600;
-        font-size: 0.85rem;
-      }
-
-      .qty-actions {
-        display: flex;
-        gap: 0.45rem;
-        align-items: center;
-      }
-
+      .qty-actions { display: flex; gap: 0.45rem; align-items: center; }
       .stepper {
-        display: inline-flex;
-        align-items: center;
-        border: 1px solid var(--line);
-        border-radius: 10px;
-        background: var(--surface-input);
-        overflow: hidden;
+        display: inline-flex; align-items: center; border: 1px solid var(--line);
+        border-radius: 10px; background: var(--surface-input); overflow: hidden;
       }
-
       .stepper button {
-        border: 0;
-        background: transparent;
-        color: var(--txt);
-        width: 30px;
-        height: 34px;
-        font-size: 1rem;
-        font-weight: 700;
-        cursor: pointer;
+        border: 0; background: transparent; color: var(--txt); width: 29px; height: 34px;
+        font-size: 1rem; font-weight: 700; cursor: pointer;
       }
       .stepper button:hover { background: var(--surface-hover); }
-
       .stepper input {
-        width: 58px;
-        border: 0;
-        background: transparent;
-        color: var(--txt);
-        text-align: center;
-        padding: 0.35rem 0.2rem;
-        font: inherit;
-        font-size: 0.88rem;
-        font-variant-numeric: tabular-nums;
+        width: 56px; border: 0; background: transparent; color: var(--txt);
+        text-align: center; padding: 0.32rem 0.2rem; font: inherit; font-size: 0.87rem;
       }
-
-      /* Remove ugly spinners on small inputs */
       input[type='number']::-webkit-outer-spin-button,
-      input[type='number']::-webkit-inner-spin-button {
-        -webkit-appearance: none;
-        margin: 0;
-      }
+      input[type='number']::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
 
       /* Sticky Quote Sidebar */
-      .quote-sidebar {
-        position: sticky;
-        top: 86px;
-        display: grid;
-        gap: 1rem;
-      }
-
-      .quote-head {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        gap: 0.5rem;
-        padding-bottom: 0.65rem;
-        border-bottom: 1px solid var(--line);
-      }
-
-      .cart-list {
-        display: grid;
-        gap: 0.6rem;
-        max-height: 290px;
-        overflow-y: auto;
-        padding-right: 0.2rem;
-      }
-
-      .cart-item {
-        padding: 0.65rem;
-        border-radius: 11px;
-        border: 1px solid var(--line);
-        background: rgba(11, 18, 32, 0.7);
-        display: grid;
-        gap: 0.4rem;
-      }
-
-      .cart-item-top {
-        display: flex;
-        justify-content: space-between;
-        align-items: flex-start;
-        gap: 0.5rem;
-      }
-
-      .cart-item-name {
-        font-weight: 600;
-        font-size: 0.89rem;
-      }
-
-      .icon-x {
-        border: 0;
-        background: transparent;
-        color: var(--muted);
-        cursor: pointer;
-        font-size: 1rem;
-        line-height: 1;
-        padding: 0.1rem 0.25rem;
-      }
+      .quote-sidebar { position: sticky; top: 84px; display: grid; gap: 0.9rem; }
+      .quote-head { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; padding-bottom: 0.6rem; border-bottom: 1px solid var(--line); }
+      .cart-list { display: grid; gap: 0.55rem; max-height: 280px; overflow-y: auto; padding-right: 0.2rem; }
+      .cart-item { padding: 0.62rem; border-radius: 11px; border: 1px solid var(--line); background: rgba(11,18,32,0.72); display: grid; gap: 0.38rem; }
+      .cart-item-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 0.45rem; }
+      .cart-item-name { font-weight: 600; font-size: 0.87rem; }
+      .icon-x { border: 0; background: transparent; color: var(--muted); cursor: pointer; font-size: 1rem; line-height: 1; padding: 0.1rem 0.25rem; }
       .icon-x:hover { color: var(--danger); }
-
-      .cart-item-bottom {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        gap: 0.5rem;
-      }
-
-      .totals-box {
-        border-top: 1px solid var(--line);
-        padding-top: 0.75rem;
-        display: grid;
-        gap: 0.35rem;
-      }
-
-      .total-row {
-        display: flex;
-        justify-content: space-between;
-        gap: 0.5rem;
-        font-size: 0.9rem;
-        color: var(--muted);
-        font-variant-numeric: tabular-nums;
-      }
-
+      .cart-item-bottom { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; }
+      .totals-box { border-top: 1px solid var(--line); padding-top: 0.7rem; display: grid; gap: 0.32rem; }
+      .total-row { display: flex; justify-content: space-between; gap: 0.5rem; font-size: 0.88rem; color: var(--muted); font-variant-numeric: tabular-nums; }
       .total-row.discount { color: #9af3d7; }
+      .total-row.grand { margin-top: 0.25rem; padding-top: 0.45rem; border-top: 1px dashed var(--line-strong); color: var(--txt); font-weight: 800; font-size: 1.14rem; }
 
-      .total-row.grand {
-        margin-top: 0.25rem;
-        padding-top: 0.45rem;
-        border-top: 1px dashed var(--line-strong);
-        color: var(--txt);
-        font-weight: 800;
-        font-size: 1.15rem;
-      }
-
-      /* Form controls */
-      label {
-        display: grid;
-        gap: 0.3rem;
-        font-size: 0.86rem;
-        color: #d7e1fa;
-      }
-
-      input[type='text'],
-      input[type='email'],
-      input[type='tel'],
-      input[type='number'],
-      input[type='password'],
-      select,
-      textarea {
-        width: 100%;
-        padding: 0.62rem 0.76rem;
-        border-radius: 10px;
-        border: 1px solid var(--line);
-        background: var(--surface-input);
-        color: var(--txt);
-        font: inherit;
-        font-size: 0.9rem;
+      /* Forms */
+      label { display: grid; gap: 0.28rem; font-size: 0.85rem; color: #d7e1fa; }
+      input[type='text'], input[type='email'], input[type='tel'], input[type='number'], input[type='password'], select, textarea {
+        width: 100%; padding: 0.6rem 0.74rem; border-radius: 10px;
+        border: 1px solid var(--line); background: var(--surface-input);
+        color: var(--txt); font: inherit; font-size: 0.89rem;
       }
       textarea { resize: vertical; }
-
-      .form-grid {
-        display: grid;
-        gap: 0.7rem;
-      }
-
-      .form-grid-2 {
-        display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 0.7rem;
-      }
-
-      .hp-field {
-        position: absolute;
-        left: -9999px;
-        width: 1px;
-        height: 1px;
-        overflow: hidden;
-      }
-
-      .status-msg {
-        font-size: 0.88rem;
-        font-weight: 600;
-        min-height: 1.1rem;
-      }
+      .form-grid { display: grid; gap: 0.68rem; }
+      .form-grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.68rem; }
+      .hp-field { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
+      .status-msg { font-size: 0.86rem; font-weight: 600; min-height: 1rem; }
       .status-ok { color: var(--brand-2); }
       .status-err { color: var(--danger); }
+      .empty-state { padding: 1.35rem 1rem; text-align: center; color: var(--muted); border: 1px dashed var(--line); border-radius: 12px; font-size: 0.88rem; }
+      .confirm-card { border: 1px solid rgba(54,214,168,0.5); background: rgba(54,214,168,0.1); border-radius: 14px; padding: 0.9rem; display: grid; gap: 0.55rem; }
+      .action-stack { display: grid; gap: 0.48rem; }
+      .action-row { display: grid; grid-template-columns: 1fr 1fr; gap: 0.48rem; }
 
-      .empty-state {
-        padding: 1.5rem 1rem;
-        text-align: center;
-        color: var(--muted);
-        border: 1px dashed var(--line);
-        border-radius: 12px;
-        font-size: 0.9rem;
+      /* Admin */
+      .admin-wrap { padding: 1.6rem 0 3.5rem; display: grid; gap: 1rem; }
+      .login-card { max-width: 460px; margin: 2rem auto; display: grid; gap: 0.9rem; }
+      .kpi-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0.7rem; }
+      .kpi-card {
+        padding: 0.85rem; border-radius: 14px; border: 1px solid var(--line);
+        background: rgba(11,18,32,0.72); display: grid; gap: 0.25rem;
       }
-
-      /* Confirmation card */
-      .confirm-card {
-        border: 1px solid rgba(54, 214, 168, 0.5);
-        background: rgba(54, 214, 168, 0.1);
-        border-radius: 14px;
-        padding: 0.95rem;
-        display: grid;
-        gap: 0.6rem;
-      }
-
-      .action-stack {
-        display: grid;
-        gap: 0.5rem;
-      }
-
-      .action-row {
-        display: grid;
-        grid-template-columns: 1fr 1fr;
-        gap: 0.5rem;
-      }
-
-      /* Admin Area */
-      .admin-wrap {
-        padding: 1.8rem 0 3.5rem;
-        display: grid;
-        gap: 1rem;
-      }
-
-      .login-card {
-        max-width: 460px;
-        margin: 2rem auto;
-        display: grid;
-        gap: 0.9rem;
-      }
-
-      .admin-tabs {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 0.45rem;
-      }
-
+      .kpi-label { font-size: 0.77rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.03em; }
+      .kpi-val { font-size: 1.25rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+      .admin-tabs { display: flex; flex-wrap: wrap; gap: 0.42rem; }
       .tab-btn {
-        border: 1px solid var(--line);
-        background: var(--surface);
-        color: var(--muted);
-        padding: 0.55rem 0.95rem;
-        border-radius: 11px;
-        font: inherit;
-        font-size: 0.88rem;
-        font-weight: 600;
-        cursor: pointer;
+        border: 1px solid var(--line); background: var(--surface); color: var(--muted);
+        padding: 0.52rem 0.92rem; border-radius: 11px; font: inherit; font-size: 0.86rem; font-weight: 600; cursor: pointer;
       }
-      .tab-btn.active {
-        background: rgba(94, 167, 255, 0.18);
-        border-color: rgba(94, 167, 255, 0.55);
-        color: var(--txt);
-      }
+      .tab-btn.active { background: rgba(94,167,255,0.2); border-color: rgba(94,167,255,0.55); color: var(--txt); }
+      .table-wrap { overflow-x: auto; }
+      table { width: 100%; border-collapse: collapse; font-size: 0.86rem; }
+      th, td { padding: 0.62rem 0.55rem; text-align: left; border-bottom: 1px solid var(--line); vertical-align: top; }
+      th { color: var(--muted); font-weight: 600; font-size: 0.76rem; text-transform: uppercase; letter-spacing: 0.04em; }
 
-      .table-wrap {
-        overflow-x: auto;
-      }
-
-      table {
-        width: 100%;
-        border-collapse: collapse;
-        font-size: 0.88rem;
-      }
-      th, td {
-        padding: 0.65rem 0.6rem;
-        text-align: left;
-        border-bottom: 1px solid var(--line);
-        vertical-align: top;
-      }
-      th {
-        color: var(--muted);
-        font-weight: 600;
-        font-size: 0.8rem;
-        text-transform: uppercase;
-        letter-spacing: 0.04em;
-      }
-
-      .tag-editor {
-        display: grid;
-        gap: 0.5rem;
-      }
-
-      .tag-list {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 0.4rem;
-      }
-
+      .tag-editor { display: grid; gap: 0.48rem; }
+      .tag-list { display: flex; flex-wrap: wrap; gap: 0.38rem; }
       .tag-chip {
-        display: inline-flex;
-        align-items: center;
-        gap: 0.35rem;
-        padding: 0.28rem 0.6rem;
-        border-radius: 999px;
-        border: 1px solid var(--line-strong);
-        background: rgba(255, 255, 255, 0.06);
-        font-size: 0.82rem;
+        display: inline-flex; align-items: center; gap: 0.35rem;
+        padding: 0.26rem 0.58rem; border-radius: 999px;
+        border: 1px solid var(--line-strong); background: rgba(255,255,255,0.06); font-size: 0.82rem;
       }
-
-      .tag-add {
-        display: flex;
-        gap: 0.5rem;
-      }
-
-      .checkbox-row {
-        display: flex;
-        align-items: center;
-        gap: 0.5rem;
-        font-size: 0.9rem;
-        cursor: pointer;
-      }
-      .checkbox-row input {
-        width: auto;
-      }
+      .tag-add { display: flex; gap: 0.45rem; }
+      .checkbox-row { display: flex; align-items: center; gap: 0.5rem; font-size: 0.88rem; cursor: pointer; }
+      .checkbox-row input { width: auto; }
+      .list-row { display: grid; grid-template-columns: 1fr 1fr auto; gap: 0.45rem; align-items: center; }
 
       .quote-admin-card {
-        border: 1px solid var(--line);
-        border-radius: 14px;
-        padding: 0.9rem;
-        background: rgba(11, 18, 32, 0.7);
-        display: grid;
-        gap: 0.55rem;
+        border: 1px solid var(--line); border-radius: 14px; padding: 0.88rem;
+        background: rgba(11,18,32,0.72); display: grid; gap: 0.5rem;
       }
-
-      .quote-admin-top {
-        display: flex;
-        justify-content: space-between;
-        align-items: flex-start;
-        gap: 0.75rem;
-        flex-wrap: wrap;
-      }
+      .quote-admin-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 0.7rem; flex-wrap: wrap; }
 
       /* Modal */
       .modal-backdrop {
-        position: fixed;
-        inset: 0;
-        z-index: 300;
-        background: rgba(3, 7, 16, 0.74);
-        backdrop-filter: blur(6px);
-        display: grid;
-        place-items: center;
-        padding: 1rem;
+        position: fixed; inset: 0; z-index: 300;
+        background: rgba(3,7,16,0.75); backdrop-filter: blur(6px);
+        display: grid; place-items: center; padding: 1rem;
       }
-
       .modal {
-        width: min(620px, 100%);
-        max-height: 92vh;
-        overflow-y: auto;
-        background: var(--bg-panel);
-        border: 1px solid var(--line-strong);
-        border-radius: 18px;
-        padding: 1.25rem;
-        box-shadow: var(--shadow);
-        display: grid;
-        gap: 0.9rem;
+        width: min(650px, 100%); max-height: 92vh; overflow-y: auto;
+        background: var(--bg-panel); border: 1px solid var(--line-strong);
+        border-radius: 18px; padding: 1.2rem; box-shadow: var(--shadow); display: grid; gap: 0.85rem;
       }
+      .modal-head { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; }
 
-      .modal-head {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        gap: 0.5rem;
-      }
-
-      /* Toast */
       .toast {
-        position: fixed;
-        bottom: 1.2rem;
-        right: 1.2rem;
-        z-index: 400;
-        max-width: 340px;
-        padding: 0.75rem 1rem;
-        border-radius: 12px;
-        background: #102038;
-        border: 1px solid var(--line-strong);
-        color: var(--txt);
-        font-size: 0.88rem;
-        font-weight: 600;
-        box-shadow: var(--shadow);
+        position: fixed; bottom: 1.2rem; right: 1.2rem; z-index: 400; max-width: 350px;
+        padding: 0.75rem 1rem; border-radius: 12px; background: #102038;
+        border: 1px solid var(--line-strong); color: var(--txt); font-size: 0.87rem; font-weight: 600; box-shadow: var(--shadow);
       }
-      .toast.ok { border-color: rgba(54, 214, 168, 0.65); }
-      .toast.err { border-color: rgba(255, 107, 138, 0.65); }
+      .toast.ok { border-color: rgba(54,214,168,0.65); }
+      .toast.err { border-color: rgba(255,107,138,0.65); }
 
-      /* Printable summary (only shown when printing) */
-      #printArea {
-        display: none;
-      }
-
-      footer {
-        border-top: 1px solid var(--line);
-        padding: 1.4rem 0 2rem;
-        color: var(--muted);
-        font-size: 0.86rem;
-      }
-
-      .footer-inner {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        flex-wrap: wrap;
-        gap: 0.7rem;
-      }
+      #printArea { display: none; }
+      footer { border-top: 1px solid var(--line); padding: 1.3rem 0 2rem; color: var(--muted); font-size: 0.85rem; }
+      .footer-inner { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.7rem; }
 
       @media (prefers-reduced-motion: reduce) {
         html { scroll-behavior: auto; }
         * { transition: none !important; }
       }
-
-      @media (max-width: 1024px) {
-        .quoter-layout {
-          grid-template-columns: 1fr;
-        }
-        .quote-sidebar {
-          position: static;
-        }
+      @media (max-width: 1080px) {
+        .quoter-layout { grid-template-columns: 1fr; }
+        .quote-sidebar { position: static; }
+        .kpi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
       }
-
       @media (max-width: 680px) {
-        .service-grid,
-        .form-grid-2,
-        .action-row {
-          grid-template-columns: 1fr;
-        }
-        .topbar-inner {
-          flex-wrap: wrap;
-        }
+        .service-grid, .form-grid-2, .action-row, .list-row { grid-template-columns: 1fr; }
+        .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .topbar-inner { flex-wrap: wrap; }
       }
-
       @media print {
-        body {
-          background: #ffffff !important;
-          color: #111827 !important;
-        }
-        .topbar,
-        #clientView,
-        #adminView,
-        #envBanner,
-        footer,
-        .toast,
-        .modal-backdrop,
-        .skip-link {
-          display: none !important;
-        }
-        #printArea {
-          display: block !important;
-          padding: 16px;
-          color: #111827;
-          font-family: Inter, Arial, sans-serif;
-        }
-        #printArea h1 { font-size: 22px; margin-bottom: 4px; }
+        body { background: #fff !important; color: #111827 !important; }
+        .topbar, #clientView, #adminView, #envBanner, footer, .toast, .modal-backdrop, .skip-link { display: none !important; }
+        #printArea { display: block !important; padding: 16px; color: #111827; font-family: Inter, Arial, sans-serif; }
         #printArea table { margin-top: 14px; border-collapse: collapse; width: 100%; }
-        #printArea th, #printArea td {
-          border: 1px solid #cbd5e1;
-          padding: 8px;
-          color: #111827;
-        }
+        #printArea th, #printArea td { border: 1px solid #cbd5e1; padding: 8px; color: #111827; }
         #printArea th { background: #f1f5f9; }
       }
     </style>
@@ -867,12 +345,8 @@
           </div>
         </div>
         <div class="mode-switch" role="tablist" aria-label="Modo de la aplicación">
-          <button type="button" class="mode-btn active" id="navClientBtn" role="tab" aria-selected="true">
-            Cotizador
-          </button>
-          <button type="button" class="mode-btn" id="navAdminBtn" role="tab" aria-selected="false">
-            Panel Admin
-          </button>
+          <button type="button" class="mode-btn active" id="navClientBtn" role="tab" aria-selected="true">Cotizador</button>
+          <button type="button" class="mode-btn" id="navAdminBtn" role="tab" aria-selected="false">Panel Admin</button>
         </div>
       </div>
     </header>
@@ -888,22 +362,19 @@
       <div id="clientView">
         <section class="hero">
           <h1 id="heroTitle">Cotiza tu proyecto al instante</h1>
-          <p id="heroSubtitle">
-            Selecciona los servicios que necesitas, define las cantidades según tu sistema de medidas y recibe un estimado inmediato.
-          </p>
+          <p id="heroSubtitle"></p>
           <div class="meta-chips" id="heroChips"></div>
+        </section>
+
+        <section id="combosSection" class="combos-section hidden" aria-label="Combos promocionales">
+          <h2 style="font-size: 1.15rem;">Combos y paquetes con descuento</h2>
+          <div class="combos-grid" id="combosGrid"></div>
         </section>
 
         <div class="quoter-layout">
           <section class="panel" aria-label="Catálogo de servicios">
             <div class="toolbar">
-              <input
-                type="text"
-                id="catalogSearch"
-                class="search-input"
-                placeholder="Buscar servicio o categoría..."
-                aria-label="Buscar servicio o categoría"
-              />
+              <input type="text" id="catalogSearch" class="search-input" placeholder="Buscar servicio, unidad o categoría..." aria-label="Buscar servicio" />
               <span class="badge" id="catalogCount">0 servicios</span>
             </div>
             <div class="cat-bar" id="categoryBar" role="group" aria-label="Filtrar por categoría"></div>
@@ -920,56 +391,27 @@
             </div>
 
             <div class="cart-list" id="cartList"></div>
-
             <div class="totals-box" id="totalsBox"></div>
-
             <p class="muted small" id="termsPreview"></p>
-
             <div id="confirmBox" class="confirm-card hidden" role="status" aria-live="polite"></div>
 
             <form id="quoteForm" class="form-grid">
               <div class="hp-field" aria-hidden="true">
                 <label>Sitio web <input type="text" name="website" tabindex="-1" autocomplete="off" /></label>
               </div>
-              <label>
-                Nombre completo
-                <input type="text" name="nombre" autocomplete="name" maxlength="120" required />
-              </label>
+              <label>Nombre completo <input type="text" name="nombre" autocomplete="name" maxlength="120" required /></label>
               <div class="form-grid-2">
-                <label>
-                  Teléfono / WhatsApp
-                  <input type="tel" name="telefono" autocomplete="tel" maxlength="30" required />
-                </label>
-                <label>
-                  Correo electrónico
-                  <input type="email" name="correo" autocomplete="email" maxlength="160" required />
-                </label>
+                <label>Teléfono / WhatsApp <input type="tel" name="telefono" autocomplete="tel" maxlength="30" required /></label>
+                <label>Correo electrónico <input type="email" name="correo" autocomplete="email" maxlength="160" required /></label>
               </div>
-              <label>
-                Tipo de proyecto
-                <select name="espacio" id="projectTypeSelect" required></select>
-              </label>
-              <label>
-                Observaciones (opcional)
-                <textarea
-                  name="notas"
-                  rows="2"
-                  maxlength="1500"
-                  placeholder="Dirección aproximada, fecha deseada o detalles del espacio"
-                ></textarea>
-              </label>
+              <label>Tipo de proyecto <select name="espacio" id="projectTypeSelect" required></select></label>
+              <label>Observaciones (opcional) <textarea name="notas" rows="2" maxlength="1500" placeholder="Ubicación aproximada, fecha deseada o detalles"></textarea></label>
               <p id="quoteStatus" class="status-msg" role="status" aria-live="polite"></p>
               <div class="action-stack">
-                <button type="submit" class="btn btn-primary btn-block" id="submitQuoteBtn">
-                  Generar cotización automática
-                </button>
+                <button type="submit" class="btn btn-primary btn-block" id="submitQuoteBtn">Generar cotización automática</button>
                 <div class="action-row">
-                  <button type="button" class="btn btn-secondary" id="whatsappQuoteBtn">
-                    Enviar por WhatsApp
-                  </button>
-                  <button type="button" class="btn btn-ghost" id="printQuoteBtn">
-                    Imprimir / PDF
-                  </button>
+                  <button type="button" class="btn btn-secondary" id="whatsappQuoteBtn">Enviar por WhatsApp</button>
+                  <button type="button" class="btn btn-ghost" id="printQuoteBtn">Imprimir / PDF</button>
                 </div>
               </div>
             </form>
@@ -979,25 +421,19 @@
 
       <!-- ==================== VISTA ADMINISTRADOR ==================== -->
       <div id="adminView" class="admin-wrap hidden">
-        <!-- Login Admin -->
         <section id="adminLoginSection" class="panel login-card hidden">
           <h2>Acceso Administrador</h2>
-          <p class="muted small" id="adminLoginInfo">
-            Ingresa tu clave para parametrizar servicios, precios, cantidades, sistema de medidas y datos del negocio.
-          </p>
+          <p class="muted small" id="adminLoginInfo">Ingresa tu clave para parametrizar servicios, combos, volumen, inventario y datos del negocio.</p>
           <form id="adminLoginForm" class="form-grid">
             <label id="adminPinLabel">
               Clave de administrador (ADMIN_PIN)
               <input type="password" id="adminPinInput" autocomplete="current-password" placeholder="••••••••" />
             </label>
             <p id="adminLoginStatus" class="status-msg status-err" role="status" aria-live="polite"></p>
-            <button type="submit" class="btn btn-primary btn-block" id="adminLoginSubmit">
-              Ingresar al Panel Admin
-            </button>
+            <button type="submit" class="btn btn-primary btn-block" id="adminLoginSubmit">Ingresar al Panel Admin</button>
           </form>
         </section>
 
-        <!-- Dashboard Admin -->
         <section id="adminDashboard" class="hidden" style="display: grid; gap: 1rem;">
           <div class="panel" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.75rem;">
             <div>
@@ -1010,23 +446,20 @@
             </div>
           </div>
 
+          <div class="kpi-grid" id="adminKpis"></div>
+
           <div class="admin-tabs" role="tablist" aria-label="Secciones del panel administrador">
             <button type="button" class="tab-btn active" data-tab="services">Servicios e inventario</button>
+            <button type="button" class="tab-btn" data-tab="packages">Combos / paquetes</button>
             <button type="button" class="tab-btn" data-tab="config">Negocio y medidas</button>
             <button type="button" class="tab-btn" data-tab="quotes">Cotizaciones</button>
-            <button type="button" class="tab-btn" data-tab="backup">Respaldo y datos</button>
+            <button type="button" class="tab-btn" data-tab="backup">Respaldo</button>
           </div>
 
           <!-- Tab: Servicios -->
           <div id="tab-services" class="panel" style="display: grid; gap: 0.9rem;">
             <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.6rem;">
-              <input
-                type="text"
-                id="adminServiceSearch"
-                style="max-width: 340px;"
-                placeholder="Filtrar servicios..."
-                aria-label="Filtrar servicios en administrador"
-              />
+              <input type="text" id="adminServiceSearch" style="max-width: 340px;" placeholder="Filtrar servicios..." aria-label="Filtrar servicios" />
               <button type="button" class="btn btn-primary" id="newServiceBtn">+ Nuevo servicio</button>
             </div>
             <div class="table-wrap">
@@ -1036,8 +469,8 @@
                     <th>Servicio</th>
                     <th>Categoría</th>
                     <th>Precio / Unidad</th>
-                    <th>Mín / Paso</th>
-                    <th>Disponibilidad</th>
+                    <th>Volumen</th>
+                    <th>Stock</th>
                     <th>Estado</th>
                     <th>Acciones</th>
                   </tr>
@@ -1047,7 +480,19 @@
             </div>
           </div>
 
-          <!-- Tab: Configuración y Sistema de Medidas -->
+          <!-- Tab: Combos -->
+          <div id="tab-packages" class="panel hidden" style="display: grid; gap: 0.9rem;">
+            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.6rem;">
+              <div>
+                <h3>Combos y paquetes promocionales</h3>
+                <p class="muted small">Permite a tus clientes agregar varios servicios en 1 clic con un descuento especial.</p>
+              </div>
+              <button type="button" class="btn btn-primary" id="newPackageBtn">+ Nuevo combo</button>
+            </div>
+            <div id="adminPackagesList" style="display: grid; gap: 0.75rem;"></div>
+          </div>
+
+          <!-- Tab: Configuración -->
           <form id="adminConfigForm" class="panel hidden" style="display: grid; gap: 1rem;">
             <h3>Identidad y mensajes del cotizador</h3>
             <div class="form-grid-2">
@@ -1055,9 +500,9 @@
               <label>Subtítulo corto <input type="text" name="tagline" maxlength="100" /></label>
             </div>
             <label>Título principal (Hero) <input type="text" name="heroTitle" maxlength="120" /></label>
-            <label>Descripción / Instrucción para clientes <textarea name="heroSubtitle" rows="2" maxlength="300"></textarea></label>
+            <label>Descripción / Instrucción <textarea name="heroSubtitle" rows="2" maxlength="300"></textarea></label>
 
-            <h3>Moneda, impuestos y descuentos</h3>
+            <h3>Moneda, impuestos, descuentos e inventario</h3>
             <div class="form-grid-2">
               <label>
                 Moneda
@@ -1074,24 +519,21 @@
               <label>Vigencia de cotización (días) <input type="number" name="quoteValidityDays" min="1" max="365" /></label>
             </div>
             <div class="form-grid-2">
-              <label>Nombre del impuesto <input type="text" name="taxName" maxlength="30" placeholder="IVA" /></label>
+              <label>Nombre del impuesto <input type="text" name="taxName" maxlength="30" /></label>
               <label>Porcentaje de impuesto (%) <input type="number" name="taxRate" min="0" max="100" step="0.01" /></label>
             </div>
             <div class="form-grid-2">
-              <label>Etiqueta de descuento <input type="text" name="discountLabel" maxlength="50" /></label>
-              <label>Porcentaje de descuento (%) <input type="number" name="discountRate" min="0" max="100" step="0.01" /></label>
+              <label>Etiqueta de descuento general <input type="text" name="discountLabel" maxlength="50" /></label>
+              <label>Porcentaje de descuento general (%) <input type="number" name="discountRate" min="0" max="100" step="0.01" /></label>
             </div>
-
-            <label class="checkbox-row">
-              <input type="checkbox" name="trackStock" id="cfgTrackStock" />
-              Validar disponibilidad máxima (stock) al cotizar
-            </label>
+            <label class="checkbox-row"><input type="checkbox" name="trackStock" /> Validar disponibilidad máxima (stock) al cotizar</label>
+            <label class="checkbox-row"><input type="checkbox" name="autoDeductStockOnApprove" /> Descontar stock automáticamente al aprobar una cotización (y restaurarlo si se cancela)</label>
 
             <h3>Sistema de medidas (unidades disponibles)</h3>
             <div class="tag-editor">
               <div class="tag-list" id="unitsTagList"></div>
               <div class="tag-add">
-                <input type="text" id="newUnitInput" placeholder="Ej: m³, caja, juego, saco, metro²..." maxlength="30" />
+                <input type="text" id="newUnitInput" placeholder="Ej: m³, caja, juego, saco..." maxlength="30" />
                 <button type="button" class="btn btn-ghost" id="addUnitBtn">Agregar unidad</button>
               </div>
             </div>
@@ -1100,23 +542,23 @@
             <div class="tag-editor">
               <div class="tag-list" id="projectTypesTagList"></div>
               <div class="tag-add">
-                <input type="text" id="newProjectTypeInput" placeholder="Ej: Bodega, Restaurante, Conjunto..." maxlength="40" />
+                <input type="text" id="newProjectTypeInput" placeholder="Ej: Bodega, Restaurante..." maxlength="40" />
                 <button type="button" class="btn btn-ghost" id="addProjectTypeBtn">Agregar tipo</button>
               </div>
             </div>
 
             <h3>Contacto y condiciones</h3>
             <div class="form-grid-2">
-              <label>WhatsApp (solo números con indicativo país) <input type="text" name="whatsapp" placeholder="573001234567" maxlength="25" /></label>
+              <label>WhatsApp (solo números con indicativo país) <input type="text" name="whatsapp" maxlength="25" /></label>
               <label>Correo comercial <input type="email" name="email" maxlength="160" /></label>
             </div>
             <div class="form-grid-2">
               <label>Horario de atención <input type="text" name="schedule" maxlength="120" /></label>
               <label>Cobertura / ciudad <input type="text" name="coverage" maxlength="120" /></label>
             </div>
-            <label>Términos y condiciones de la cotización <textarea name="terms" rows="3" maxlength="600"></textarea></label>
+            <label>Términos y condiciones <textarea name="terms" rows="3" maxlength="600"></textarea></label>
 
-            <div style="display: flex; justify-content: flex-end; gap: 0.6rem; flex-wrap: wrap;">
+            <div style="display: flex; justify-content: flex-end;">
               <button type="submit" class="btn btn-secondary" id="saveConfigBtn">Guardar configuración</button>
             </div>
           </form>
@@ -1124,7 +566,10 @@
           <!-- Tab: Cotizaciones -->
           <div id="tab-quotes" class="panel hidden" style="display: grid; gap: 0.85rem;">
             <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
-              <h3>Historial de cotizaciones</h3>
+              <div>
+                <h3>Historial de cotizaciones</h3>
+                <p class="muted small">Al cambiar a <strong>Aprobada</strong>, se descuenta automáticamente el inventario (si está habilitado).</p>
+              </div>
               <button type="button" class="btn btn-ghost btn-sm" id="refreshQuotesBtn">Actualizar</button>
             </div>
             <div id="adminQuotesList" style="display: grid; gap: 0.75rem;"></div>
@@ -1134,9 +579,7 @@
           <div id="tab-backup" class="panel hidden" style="display: grid; gap: 1rem;">
             <div>
               <h3>Exportar e importar parametrización</h3>
-              <p class="muted small" style="margin-top: 0.25rem;">
-                Descarga una copia en JSON con la configuración del negocio, sistema de medidas y catálogo de servicios para migrar o respaldar.
-              </p>
+              <p class="muted small" style="margin-top: 0.25rem;">Respalda o migra configuración, sistema de medidas, servicios, descuentos por volumen y combos en un único archivo JSON.</p>
             </div>
             <div style="display: flex; gap: 0.6rem; flex-wrap: wrap;">
               <button type="button" class="btn btn-primary" id="exportJsonBtn">Exportar JSON</button>
@@ -1146,13 +589,13 @@
               </label>
               <button type="button" class="btn btn-danger" id="resetCatalogBtn">Restaurar catálogo de ejemplo</button>
             </div>
-            <div class="panel" style="background: rgba(11, 18, 32, 0.6); box-shadow: none;">
+            <div class="panel" style="background: rgba(11,18,32,0.6); box-shadow: none;">
               <h4>Propiedades de Google Apps Script</h4>
               <p class="muted small" style="margin-top: 0.35rem;">
-                En el editor de Apps Script → <strong>Configuración del proyecto → Propiedades del script</strong>:
-                <br />• <code>ADMIN_PIN</code>: clave para acceder al panel administrador.
-                <br />• <code>APP_SHEET_ID</code>: ID de Google Sheets para persistir pestañas <em>Config</em>, <em>Servicios</em> y <em>Cotizaciones</em>.
-                <br />• <code>NOTIFICATION_EMAIL</code>: correo que recibe cada cotización enviada.
+                En Apps Script → <strong>Configuración del proyecto → Propiedades del script</strong>:
+                <br />• <code>ADMIN_PIN</code>: clave privada para acceder al Panel Admin.
+                <br />• <code>APP_SHEET_ID</code>: ID de Google Sheets (crea pestañas <em>Config</em>, <em>Servicios</em>, <em>Paquetes</em> y <em>Cotizaciones</em>).
+                <br />• <code>NOTIFICATION_EMAIL</code>: correo para recibir cada cotización.
               </p>
             </div>
           </div>
@@ -1160,7 +603,7 @@
       </div>
     </main>
 
-    <!-- Modal Crear/Editar Servicio -->
+    <!-- Modal Servicio -->
     <div id="serviceModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="serviceModalTitle">
       <div class="modal">
         <div class="modal-head">
@@ -1171,31 +614,29 @@
           <input type="hidden" name="id" />
           <div class="form-grid-2">
             <label>Nombre del servicio <input type="text" name="name" maxlength="120" required /></label>
-            <label>Categoría <input type="text" name="category" maxlength="60" placeholder="Ej: Drywall, Pintura..." required /></label>
+            <label>Categoría <input type="text" name="category" maxlength="60" required /></label>
           </div>
           <label>Descripción <textarea name="description" rows="2" maxlength="400"></textarea></label>
           <div class="form-grid-2">
-            <label>
-              Sistema de medida / Unidad
-              <select name="unitSelect" id="serviceUnitSelect"></select>
-            </label>
-            <label>
-              Unidad personalizada (opcional)
-              <input type="text" name="unitCustom" id="serviceUnitCustom" maxlength="30" placeholder="Si no está en la lista" />
-            </label>
+            <label>Unidad de medida <select name="unitSelect" id="serviceUnitSelect"></select></label>
+            <label>Unidad personalizada (opcional) <input type="text" name="unitCustom" id="serviceUnitCustom" maxlength="30" placeholder="Si no está en la lista" /></label>
           </div>
           <div class="form-grid-2">
             <label>Precio unitario <input type="number" name="unitPrice" min="0" step="0.01" required /></label>
-            <label>Disponibilidad / Stock (vacío = ilimitado) <input type="number" name="stock" min="0" step="0.001" placeholder="Ilimitado" /></label>
+            <label>Stock / Disponibilidad (vacío = ilimitado) <input type="number" name="stock" min="0" step="0.001" placeholder="Ilimitado" /></label>
           </div>
           <div class="form-grid-2">
             <label>Cantidad mínima <input type="number" name="minQty" min="0.001" step="0.001" value="1" required /></label>
-            <label>Incremento / Paso (ej: 0.5 o 1) <input type="number" name="stepQty" min="0.001" step="0.001" value="1" required /></label>
+            <label>Incremento / Paso <input type="number" name="stepQty" min="0.001" step="0.001" value="1" required /></label>
           </div>
-          <label class="checkbox-row">
-            <input type="checkbox" name="active" checked />
-            Visible y disponible para cotización automática
-          </label>
+          <div style="border-top: 1px solid var(--line); padding-top: 0.7rem; display: grid; gap: 0.5rem;">
+            <div style="display: flex; justify-content: space-between; align-items: center;">
+              <strong class="small">Descuentos por volumen (opcional)</strong>
+              <button type="button" class="btn btn-ghost btn-sm" id="addTierBtn">+ Añadir escala</button>
+            </div>
+            <div id="serviceTiersList" style="display: grid; gap: 0.45rem;"></div>
+          </div>
+          <label class="checkbox-row"><input type="checkbox" name="active" checked /> Visible y disponible para cotización automática</label>
           <div style="display: flex; justify-content: flex-end; gap: 0.5rem;">
             <button type="button" class="btn btn-ghost" id="cancelServiceModalBtn">Cancelar</button>
             <button type="submit" class="btn btn-secondary" id="saveServiceBtn">Guardar servicio</button>
@@ -1204,15 +645,42 @@
       </div>
     </div>
 
-    <!-- Printable Quote Area -->
-    <div id="printArea"></div>
+    <!-- Modal Combo / Paquete -->
+    <div id="packageModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="packageModalTitle">
+      <div class="modal">
+        <div class="modal-head">
+          <h3 id="packageModalTitle">Nuevo combo</h3>
+          <button type="button" class="icon-x" id="closePackageModalBtn" aria-label="Cerrar">×</button>
+        </div>
+        <form id="packageForm" class="form-grid">
+          <input type="hidden" name="id" />
+          <div class="form-grid-2">
+            <label>Nombre del combo <input type="text" name="name" maxlength="100" required /></label>
+            <label>Descuento del combo (%) <input type="number" name="discountPercent" min="0" max="100" step="0.01" value="5" required /></label>
+          </div>
+          <label>Descripción <textarea name="description" rows="2" maxlength="300"></textarea></label>
+          <div style="border-top: 1px solid var(--line); padding-top: 0.7rem; display: grid; gap: 0.5rem;">
+            <div style="display: flex; justify-content: space-between; align-items: center;">
+              <strong class="small">Servicios incluidos en el combo</strong>
+              <button type="button" class="btn btn-ghost btn-sm" id="addPkgItemBtn">+ Añadir servicio</button>
+            </div>
+            <div id="pkgItemsList" style="display: grid; gap: 0.45rem;"></div>
+          </div>
+          <label class="checkbox-row"><input type="checkbox" name="active" checked /> Combo activo para clientes</label>
+          <div style="display: flex; justify-content: flex-end; gap: 0.5rem;">
+            <button type="button" class="btn btn-ghost" id="cancelPackageModalBtn">Cancelar</button>
+            <button type="submit" class="btn btn-secondary" id="savePackageBtn">Guardar combo</button>
+          </div>
+        </form>
+      </div>
+    </div>
 
-    <!-- Toast -->
+    <div id="printArea"></div>
     <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
     <footer>
       <div class="container footer-inner">
-        <span id="footerBrand">© NovaObra Studio — Cotizador automático parametrizable.</span>
+        <span id="footerBrand">© NovaObra Studio — Cotizador automático.</span>
         <span id="footerContact"></span>
       </div>
     </footer>
@@ -1221,207 +689,154 @@
       (() => {
         const IS_GAS = Boolean(window.google && google.script && google.script.run);
         const LOCAL_KEYS = {
-          config: 'cotizador_std_config_v1',
-          services: 'cotizador_std_services_v1',
-          quotes: 'cotizador_std_quotes_v1'
+          config: 'cotizador_v2_config',
+          services: 'cotizador_v2_services',
+          packages: 'cotizador_v2_packages',
+          quotes: 'cotizador_v2_quotes'
         };
 
         const DEFAULT_LOCAL_CONFIG = {
           brandName: 'NovaObra Studio',
           tagline: 'Cotizador automático de servicios',
           heroTitle: 'Cotiza tu proyecto al instante',
-          heroSubtitle:
-            'Selecciona los servicios que necesitas, define las cantidades según tu sistema de medidas y recibe un estimado inmediato.',
+          heroSubtitle: 'Selecciona servicios o combos promocionales, ajusta las cantidades según tu sistema de medidas y recibe descuentos por volumen automáticamente.',
           currencyCode: 'COP',
           locale: 'es-CO',
           taxName: 'IVA',
           taxRate: 19,
-          discountLabel: 'Descuento promocional',
+          discountLabel: 'Descuento general',
           discountRate: 0,
           quoteValidityDays: 15,
           whatsapp: '573001234567',
           email: 'contacto@novaobra.com',
           schedule: 'Lunes a sábado 7:00 a.m. - 6:00 p.m.',
           coverage: 'Cobertura urbana y municipios cercanos',
-          terms:
-            'Los precios son estimados según las cantidades ingresadas y están sujetos a verificación técnica final.',
+          terms: 'Los precios son estimados según las cantidades ingresadas y están sujetos a verificación técnica final.',
           projectTypes: ['Domicilio', 'Oficina', 'Local comercial'],
           units: ['m²', 'm lineal', 'unidad', 'punto', 'global', 'hora', 'día'],
-          trackStock: true
+          trackStock: true,
+          autoDeductStockOnApprove: true
         };
 
         const DEFAULT_LOCAL_SERVICES = [
           {
-            id: 'SRV-001',
-            name: 'Cielorraso en drywall con masilla',
-            category: 'Drywall y panel yeso',
-            description:
-              'Estructura metálica galvanizada, placa de yeso estándar, cinta y acabado en junta invisible listo para pintar.',
-            unit: 'm²',
-            unitPrice: 78000,
-            minQty: 1,
-            stepQty: 0.5,
-            stock: 250,
+            id: 'SRV-001', name: 'Cielorraso en drywall con masilla', category: 'Drywall y panel yeso',
+            description: 'Estructura metálica galvanizada, placa de yeso estándar, cinta y acabado en junta invisible listo para pintar.',
+            unit: 'm²', unitPrice: 78000, minQty: 1, stepQty: 0.5, stock: 250,
+            bulkTiers: [{ minQty: 30, discountPercent: 5 }, { minQty: 60, discountPercent: 10 }], active: true
+          },
+          {
+            id: 'SRV-002', name: 'División liviana doble cara', category: 'Drywall y panel yeso',
+            description: 'Muro divisorio en panel yeso con perfilería calibre 26 para oficinas, locales o habitaciones.',
+            unit: 'm²', unitPrice: 115000, minQty: 1, stepQty: 0.5, stock: 180,
+            bulkTiers: [{ minQty: 20, discountPercent: 7 }], active: true
+          },
+          {
+            id: 'SRV-003', name: 'Estuco y pintura interior 2 manos', category: 'Obra blanca y pintura',
+            description: 'Preparación de superficie, estuco plástico, lijado fino y pintura lavable de alto cubrimiento.',
+            unit: 'm²', unitPrice: 36000, minQty: 5, stepQty: 1, stock: 500,
+            bulkTiers: [{ minQty: 50, discountPercent: 8 }, { minQty: 100, discountPercent: 15 }], active: true
+          },
+          {
+            id: 'SRV-004', name: 'Cenefa perimetral con luz indirecta', category: 'Iluminación indirecta',
+            description: 'Diseño en drywall para tira LED indirecta en salas, recepciones o locales comerciales (no incluye luminaria).',
+            unit: 'm lineal', unitPrice: 68000, minQty: 2, stepQty: 0.5, stock: 120,
+            bulkTiers: [{ minQty: 15, discountPercent: 6 }], active: true
+          },
+          {
+            id: 'SRV-005', name: 'Punto eléctrico o instalación LED', category: 'Iluminación indirecta',
+            description: 'Adecuación de punto eléctrico o instalación de perfil y tira LED con conexión segura.',
+            unit: 'punto', unitPrice: 85000, minQty: 1, stepQty: 1, stock: 60,
+            bulkTiers: [{ minQty: 8, discountPercent: 10 }], active: true
+          },
+          {
+            id: 'SRV-006', name: 'Visita técnica y diagnóstico en sitio', category: 'Obra civil y asesoría',
+            description: 'Levantamiento de medidas, revisión técnica y propuesta detallada descontable al contratar la obra.',
+            unit: 'global', unitPrice: 120000, minQty: 1, stepQty: 1, stock: null,
+            bulkTiers: [], active: true
+          }
+        ];
+
+        const DEFAULT_LOCAL_PACKAGES = [
+          {
+            id: 'PKG-001', name: 'Combo Sala Moderna',
+            description: 'Cielorraso en drywall (25 m²) + cenefa luz indirecta (12 m lineales) + 4 puntos LED.',
+            discountPercent: 8,
+            items: [{ serviceId: 'SRV-001', qty: 25 }, { serviceId: 'SRV-004', qty: 12 }, { serviceId: 'SRV-005', qty: 4 }],
             active: true
           },
           {
-            id: 'SRV-002',
-            name: 'División liviana doble cara',
-            category: 'Drywall y panel yeso',
-            description:
-              'Muro divisorio en panel yeso con perfilería calibre 26 para oficinas, locales o habitaciones.',
-            unit: 'm²',
-            unitPrice: 115000,
-            minQty: 1,
-            stepQty: 0.5,
-            stock: 180,
-            active: true
-          },
-          {
-            id: 'SRV-003',
-            name: 'Estuco y pintura interior 2 manos',
-            category: 'Obra blanca y pintura',
-            description:
-              'Preparación de superficie, estuco plástico, lijado fino y pintura lavable de alto cubrimiento.',
-            unit: 'm²',
-            unitPrice: 36000,
-            minQty: 5,
-            stepQty: 1,
-            stock: 500,
-            active: true
-          },
-          {
-            id: 'SRV-004',
-            name: 'Cenefa perimetral con luz indirecta',
-            category: 'Iluminación indirecta',
-            description:
-              'Diseño en drywall para tira LED indirecta en salas, recepciones o locales comerciales (no incluye luminaria).',
-            unit: 'm lineal',
-            unitPrice: 68000,
-            minQty: 2,
-            stepQty: 0.5,
-            stock: 120,
-            active: true
-          },
-          {
-            id: 'SRV-005',
-            name: 'Punto eléctrico o instalación LED',
-            category: 'Iluminación indirecta',
-            description:
-              'Adecuación de punto eléctrico o instalación de perfil y tira LED con conexión segura.',
-            unit: 'punto',
-            unitPrice: 85000,
-            minQty: 1,
-            stepQty: 1,
-            stock: 60,
-            active: true
-          },
-          {
-            id: 'SRV-006',
-            name: 'Visita técnica y diagnóstico en sitio',
-            category: 'Obra civil y asesoría',
-            description:
-              'Levantamiento de medidas, revisión técnica y propuesta detallada descontable al contratar la obra.',
-            unit: 'global',
-            unitPrice: 120000,
-            minQty: 1,
-            stepQty: 1,
-            stock: null,
+            id: 'PKG-002', name: 'Pack Renovación Express',
+            description: 'Estuco y pintura (60 m²) + visita técnica incluida para renovación rápida.',
+            discountPercent: 10,
+            items: [{ serviceId: 'SRV-003', qty: 60 }, { serviceId: 'SRV-006', qty: 1 }],
             active: true
           }
         ];
 
-        const CURRENCY_LOCALES = {
-          COP: 'es-CO',
-          USD: 'es-US',
-          MXN: 'es-MX',
-          EUR: 'es-ES',
-          PEN: 'es-PE',
-          CLP: 'es-CL',
-          ARS: 'es-AR'
-        };
-
+        const CURRENCY_LOCALES = { COP: 'es-CO', USD: 'es-US', MXN: 'es-MX', EUR: 'es-ES', PEN: 'es-PE', CLP: 'es-CL', ARS: 'es-AR' };
         const QUOTE_STATUSES = ['Nueva', 'En revisión', 'Aprobada', 'Cancelada'];
 
         const state = {
           config: clone(DEFAULT_LOCAL_CONFIG),
           publicServices: [],
+          publicPackages: [],
           adminServices: [],
+          adminPackages: [],
           recentQuotes: [],
+          kpis: null,
           storage: IS_GAS ? 'properties' : 'local',
           adminConfigured: !IS_GAS,
           hasSheet: false,
-          hasEmail: false,
           adminToken: sessionStorage.getItem('adm_token') || '',
           selectedCategory: 'Todas',
           searchQuery: '',
           adminSearch: '',
-          cart: {}, // { [serviceId]: qty }
-          draftQty: {}, // { [serviceId]: qty }
+          cart: {},
+          draftQty: {},
+          appliedPackageId: null,
           lastQuote: null,
           activeTab: 'services',
           editUnits: [],
-          editProjectTypes: []
+          editProjectTypes: [],
+          editTiers: [],
+          editPkgItems: []
         };
 
         /* ---------- Helpers ---------- */
-        function clone(obj) {
-          return JSON.parse(JSON.stringify(obj));
-        }
-
-        function round(n, dec = 2) {
-          const f = Math.pow(10, dec);
-          return Math.round((Number(n) + Number.EPSILON) * f) / f;
-        }
-
-        function formatMoney(amount, cfg = state.config) {
+        function clone(o) { return JSON.parse(JSON.stringify(o)); }
+        function round(n, dec = 2) { const f = Math.pow(10, dec); return Math.round((Number(n) + Number.EPSILON) * f) / f; }
+        function formatMoney(val, cfg = state.config) {
           const code = cfg.currencyCode || 'COP';
           const locale = cfg.locale || CURRENCY_LOCALES[code] || 'es-CO';
           try {
-            return new Intl.NumberFormat(locale, {
-              style: 'currency',
-              currency: code,
-              maximumFractionDigits: code === 'COP' || code === 'CLP' ? 0 : 2
-            }).format(Number(amount || 0));
-          } catch (_e) {
-            return `${code} ${Number(amount || 0).toFixed(2)}`;
-          }
+            return new Intl.NumberFormat(locale, { style: 'currency', currency: code, maximumFractionDigits: code === 'COP' || code === 'CLP' ? 0 : 2 }).format(Number(val || 0));
+          } catch (_e) { return `${code} ${Number(val || 0).toFixed(2)}`; }
         }
-
         function el(tag, attrs = {}, children = []) {
           const node = document.createElement(tag);
           Object.entries(attrs).forEach(([k, v]) => {
             if (v === null || v === undefined || v === false) return;
             if (k === 'class') node.className = v;
             else if (k === 'text') node.textContent = String(v);
-            else if (k.startsWith('on') && typeof v === 'function') {
-              node.addEventListener(k.slice(2).toLowerCase(), v);
-            } else if (v === true) {
-              node.setAttribute(k, '');
-            } else {
-              node.setAttribute(k, String(v));
-            }
+            else if (k.startsWith('on') && typeof v === 'function') node.addEventListener(k.slice(2).toLowerCase(), v);
+            else if (v === true) node.setAttribute(k, '');
+            else node.setAttribute(k, String(v));
           });
           (Array.isArray(children) ? children : [children]).forEach((c) => {
             if (c === null || c === undefined || c === false) return;
-            if (typeof c === 'string' || typeof c === 'number') {
-              node.appendChild(document.createTextNode(String(c)));
-            } else {
-              node.appendChild(c);
-            }
+            node.appendChild(typeof c === 'string' || typeof c === 'number' ? document.createTextNode(String(c)) : c);
           });
           return node;
         }
-
         let toastTimer = null;
-        function showToast(message, type = 'ok') {
+        function showToast(msg, type = 'ok') {
           const t = document.getElementById('toast');
-          t.textContent = message;
+          t.textContent = msg;
           t.className = `toast ${type}`;
           clearTimeout(toastTimer);
-          toastTimer = setTimeout(() => t.classList.add('hidden'), 3200);
+          toastTimer = setTimeout(() => t.classList.add('hidden'), 3400);
         }
-
         function gasCall(fnName, ...args) {
           return new Promise((resolve, reject) => {
             google.script.run
@@ -1430,29 +845,39 @@
               [fnName](...args);
           });
         }
-
-        /* ---------- Local Demo Storage ---------- */
-        function localLoad(key, fallback) {
-          try {
-            const raw = localStorage.getItem(key);
-            if (!raw) return clone(fallback);
-            return JSON.parse(raw);
-          } catch (_e) {
-            return clone(fallback);
-          }
+        function getAppliedTier(svc, qty) {
+          const tiers = Array.isArray(svc.bulkTiers) ? svc.bulkTiers : [];
+          let best = null;
+          tiers.forEach((t) => { if (qty >= t.minQty && (!best || t.minQty > best.minQty)) best = t; });
+          return best;
         }
 
-        function localSave(key, value) {
-          localStorage.setItem(key, JSON.stringify(value));
-        }
-
+        /* ---------- Local Storage ---------- */
+        function localLoad(k, fb) { try { const r = localStorage.getItem(k); return r ? JSON.parse(r) : clone(fb); } catch (_e) { return clone(fb); } }
+        function localSave(k, v) { localStorage.setItem(k, JSON.stringify(v)); }
         function ensureLocalSeed() {
           if (!localStorage.getItem(LOCAL_KEYS.config)) localSave(LOCAL_KEYS.config, DEFAULT_LOCAL_CONFIG);
           if (!localStorage.getItem(LOCAL_KEYS.services)) localSave(LOCAL_KEYS.services, DEFAULT_LOCAL_SERVICES);
+          if (!localStorage.getItem(LOCAL_KEYS.packages)) localSave(LOCAL_KEYS.packages, DEFAULT_LOCAL_PACKAGES);
           if (!localStorage.getItem(LOCAL_KEYS.quotes)) localSave(LOCAL_KEYS.quotes, []);
         }
+        function syncLocalPublic() {
+          state.publicServices = state.adminServices.filter((s) => s.active);
+          const ids = new Set(state.publicServices.map((s) => s.id));
+          state.publicPackages = state.adminPackages.filter((p) => p.active && p.items && p.items.length > 0 && p.items.every((it) => ids.has(it.serviceId)));
+        }
+        function computeLocalKpis() {
+          let approvedQuotes = 0, totalQuotedValue = 0, approvedValue = 0;
+          state.recentQuotes.forEach((q) => {
+            const v = Number((q.totals && q.totals.total) || 0);
+            totalQuotedValue = round(totalQuotedValue + v, 2);
+            if (q.status === 'Aprobada') { approvedQuotes += 1; approvedValue = round(approvedValue + v, 2); }
+          });
+          const lowStockCount = state.adminServices.filter((s) => s.active && state.config.trackStock && s.stock !== null && s.stock <= s.minQty * 5).length;
+          return { totalQuotes: state.recentQuotes.length, approvedQuotes, totalQuotedValue, approvedValue, lowStockCount };
+        }
 
-        /* ---------- Initialization ---------- */
+        /* ---------- Init ---------- */
         async function init() {
           bindStaticEvents();
           if (IS_GAS) {
@@ -1460,28 +885,24 @@
               const pub = await gasCall('getPublicState');
               state.config = pub.config;
               state.publicServices = pub.services || [];
+              state.publicPackages = pub.packages || [];
               state.storage = pub.storage;
               state.adminConfigured = Boolean(pub.adminConfigured);
             } catch (err) {
               showToast(err.message, 'err');
-              state.publicServices = clone(DEFAULT_LOCAL_SERVICES);
             }
           } else {
             ensureLocalSeed();
             state.config = localLoad(LOCAL_KEYS.config, DEFAULT_LOCAL_CONFIG);
             state.adminServices = localLoad(LOCAL_KEYS.services, DEFAULT_LOCAL_SERVICES);
-            state.publicServices = state.adminServices.filter((s) => s.active);
+            state.adminPackages = localLoad(LOCAL_KEYS.packages, DEFAULT_LOCAL_PACKAGES);
             state.recentQuotes = localLoad(LOCAL_KEYS.quotes, []);
-            showBanner(
-              'Modo vista previa local: puedes probar el cotizador y el Panel Admin libremente; los cambios se guardan en este navegador (localStorage). Al desplegar en Google Apps Script se sincronizan en Sheets/Propiedades.'
-            );
+            syncLocalPublic();
+            const b = document.getElementById('envBannerText');
+            b.textContent = 'Vista previa interactiva (modo local): prueba el Cotizador (con combos y descuentos por volumen) y el Panel Admin (KPIs, inventario automático y medidas). Los cambios se guardan en este navegador.';
+            document.getElementById('envBanner').classList.remove('hidden');
           }
           renderAllPublic();
-        }
-
-        function showBanner(text) {
-          document.getElementById('envBannerText').textContent = text;
-          document.getElementById('envBanner').classList.remove('hidden');
         }
 
         /* ---------- Public Rendering ---------- */
@@ -1490,14 +911,12 @@
           document.title = `${cfg.brandName} | ${cfg.tagline || 'Cotizador automático'}`;
           document.getElementById('brandMark').textContent = (cfg.brandName || 'C').charAt(0).toUpperCase();
           document.getElementById('brandTitle').textContent = cfg.brandName;
-          document.getElementById('brandSub').textContent = cfg.tagline || 'Cotizador automático';
+          document.getElementById('brandSub').textContent = cfg.tagline || '';
           document.getElementById('heroTitle').textContent = cfg.heroTitle;
           document.getElementById('heroSubtitle').textContent = cfg.heroSubtitle;
           document.getElementById('termsPreview').textContent = `Vigencia: ${cfg.quoteValidityDays} días. ${cfg.terms || ''}`;
           document.getElementById('footerBrand').textContent = `© ${new Date().getFullYear()} ${cfg.brandName} — ${cfg.tagline}.`;
-          document.getElementById('footerContact').textContent = [cfg.email, cfg.whatsapp ? `+${cfg.whatsapp}` : '']
-            .filter(Boolean)
-            .join(' · ');
+          document.getElementById('footerContact').textContent = [cfg.email, cfg.whatsapp ? `+${cfg.whatsapp}` : ''].filter(Boolean).join(' · ');
 
           const chips = document.getElementById('heroChips');
           chips.textContent = '';
@@ -1507,25 +926,80 @@
             `Moneda: ${cfg.currencyCode}`,
             cfg.taxRate > 0 ? `${cfg.taxName}: ${cfg.taxRate}%` : `${cfg.taxName}: Exento`,
             cfg.discountRate > 0 ? `${cfg.discountLabel}: -${cfg.discountRate}%` : null
-          ]
-            .filter(Boolean)
-            .forEach((txt, idx) => {
-              chips.appendChild(el('span', { class: idx === 4 ? 'chip accent' : 'chip', text: txt }));
-            });
+          ].filter(Boolean).forEach((txt, i) => chips.appendChild(el('span', { class: i === 4 ? 'chip accent' : 'chip', text: txt })));
 
-          // Project types select
           const sel = document.getElementById('projectTypeSelect');
-          const prevVal = sel.value;
+          const prev = sel.value;
           sel.textContent = '';
           sel.appendChild(el('option', { value: '', text: 'Selecciona una opción' }));
-          (cfg.projectTypes || []).forEach((pt) => {
-            sel.appendChild(el('option', { value: pt, text: pt }));
-          });
-          if (prevVal && (cfg.projectTypes || []).includes(prevVal)) sel.value = prevVal;
+          (cfg.projectTypes || []).forEach((pt) => sel.appendChild(el('option', { value: pt, text: pt })));
+          if (prev && (cfg.projectTypes || []).includes(prev)) sel.value = prev;
 
+          renderCombos();
           renderCategories();
           renderServiceGrid();
           renderCart();
+        }
+
+        function renderCombos() {
+          const sec = document.getElementById('combosSection');
+          const grid = document.getElementById('combosGrid');
+          grid.textContent = '';
+          if (!state.publicPackages.length) { sec.classList.add('hidden'); return; }
+          sec.classList.remove('hidden');
+
+          state.publicPackages.forEach((pkg) => {
+            const isActive = state.appliedPackageId === pkg.id;
+            let rawSum = 0;
+            const summary = pkg.items.map((pi) => {
+              const svc = state.publicServices.find((s) => s.id === pi.serviceId);
+              if (!svc) return '';
+              const tier = getAppliedTier(svc, pi.qty);
+              const line = round(pi.qty * svc.unitPrice * (1 - (tier ? tier.discountPercent : 0) / 100), 2);
+              rawSum = round(rawSum + line, 2);
+              return `${svc.name} (${pi.qty} ${svc.unit})`;
+            }).filter(Boolean).join(' + ');
+            const finalEst = round(rawSum * (1 - (pkg.discountPercent || 0) / 100), 2);
+
+            grid.appendChild(el('article', { class: `combo-card ${isActive ? 'active-pkg' : ''}` }, [
+              el('div', {}, [
+                el('div', { class: 'combo-head' }, [
+                  el('h3', { style: 'font-size:1rem;', text: pkg.name }),
+                  el('span', { class: 'badge badge-warn', text: `-${pkg.discountPercent}% EXTRA` })
+                ]),
+                el('p', { class: 'combo-desc', style: 'margin-top:0.35rem;', text: pkg.description || summary }),
+                el('p', { class: 'muted small', style: 'margin-top:0.35rem;', text: `Desde ${formatMoney(finalEst)} (antes de impuestos)` })
+              ]),
+              el('button', {
+                type: 'button',
+                class: `btn btn-sm ${isActive ? 'btn-secondary' : 'btn-primary'}`,
+                text: isActive ? 'Combo aplicado' : 'Agregar combo en 1 clic',
+                onclick: () => applyPackageToCart(pkg)
+              })
+            ]));
+          });
+        }
+
+        function applyPackageToCart(pkg) {
+          for (const pi of pkg.items) {
+            const svc = state.publicServices.find((s) => s.id === pi.serviceId);
+            if (!svc) continue;
+            if (state.config.trackStock && svc.stock !== null && pi.qty > svc.stock) {
+              showToast(`Stock insuficiente para "${svc.name}" en este combo.`, 'err');
+              return;
+            }
+          }
+          pkg.items.forEach((pi) => {
+            state.cart[pi.serviceId] = pi.qty;
+            state.draftQty[pi.serviceId] = pi.qty;
+          });
+          state.appliedPackageId = pkg.id;
+          state.lastQuote = null;
+          document.getElementById('confirmBox').classList.add('hidden');
+          renderCombos();
+          renderServiceGrid();
+          renderCart();
+          showToast(`Combo "${pkg.name}" aplicado (-${pkg.discountPercent}%)`, 'ok');
         }
 
         function renderCategories() {
@@ -1533,152 +1007,10 @@
           if (!cats.includes(state.selectedCategory)) state.selectedCategory = 'Todas';
           const bar = document.getElementById('categoryBar');
           bar.textContent = '';
-          cats.forEach((cat) => {
-            bar.appendChild(
-              el('button', {
-                type: 'button',
-                class: `pill ${state.selectedCategory === cat ? 'active' : ''}`,
-                text: cat,
-                onclick: () => {
-                  state.selectedCategory = cat;
-                  renderCategories();
-                  renderServiceGrid();
-                }
-              })
-            );
-          });
-        }
-
-        function getFilteredServices() {
-          const q = state.searchQuery.trim().toLowerCase();
-          return state.publicServices.filter((s) => {
-            const matchCat = state.selectedCategory === 'Todas' || (s.category || 'General') === state.selectedCategory;
-            if (!matchCat) return false;
-            if (!q) return true;
-            return (
-              s.name.toLowerCase().includes(q) ||
-              (s.description || '').toLowerCase().includes(q) ||
-              (s.category || '').toLowerCase().includes(q) ||
-              (s.unit || '').toLowerCase().includes(q)
-            );
-          });
-        }
-
-        function renderServiceGrid() {
-          const grid = document.getElementById('serviceGrid');
-          const list = getFilteredServices();
-          document.getElementById('catalogCount').textContent = `${list.length} ${list.length === 1 ? 'servicio' : 'servicios'}`;
-          grid.textContent = '';
-
-          if (list.length === 0) {
-            grid.appendChild(
-              el('div', {
-                class: 'empty-state',
-                style: 'grid-column: 1 / -1;',
-                text: 'No hay servicios que coincidan con tu búsqueda.'
-              })
-            );
-            return;
-          }
-
-          list.forEach((svc) => {
-            const inCartQty = state.cart[svc.id] || 0;
-            const outOfStock = state.config.trackStock && svc.stock !== null && svc.stock <= 0;
-            const lowStock = state.config.trackStock && svc.stock !== null && svc.stock > 0 && svc.stock <= svc.minQty * 5;
-            const draft = state.draftQty[svc.id] !== undefined ? state.draftQty[svc.id] : inCartQty || svc.minQty || 1;
-
-            let stockBadge;
-            if (svc.stock === null || !state.config.trackStock) {
-              stockBadge = el('span', { class: 'badge badge-ok', text: 'Bajo demanda' });
-            } else if (outOfStock) {
-              stockBadge = el('span', { class: 'badge badge-out', text: 'Agotado' });
-            } else if (lowStock) {
-              stockBadge = el('span', { class: 'badge badge-warn', text: `Quedan ${svc.stock} ${svc.unit}` });
-            } else {
-              stockBadge = el('span', { class: 'badge badge-ok', text: `Disp: ${svc.stock} ${svc.unit}` });
-            }
-
-            const qtyInput = el('input', {
-              type: 'number',
-              min: svc.minQty,
-              step: svc.stepQty,
-              max: state.config.trackStock && svc.stock !== null ? svc.stock : null,
-              value: draft,
-              disabled: outOfStock,
-              'aria-label': `Cantidad de ${svc.name} en ${svc.unit}`
-            });
-            qtyInput.addEventListener('change', () => {
-              state.draftQty[svc.id] = clampServiceQty(svc, Number(qtyInput.value));
-              qtyInput.value = state.draftQty[svc.id];
-            });
-
-            const decBtn = el('button', {
-              type: 'button',
-              text: '−',
-              disabled: outOfStock,
-              'aria-label': `Disminuir cantidad de ${svc.name}`,
-              onclick: () => {
-                const next = clampServiceQty(svc, Number(qtyInput.value) - svc.stepQty);
-                state.draftQty[svc.id] = next;
-                qtyInput.value = next;
-              }
-            });
-            const incBtn = el('button', {
-              type: 'button',
-              text: '+',
-              disabled: outOfStock,
-              'aria-label': `Aumentar cantidad de ${svc.name}`,
-              onclick: () => {
-                const next = clampServiceQty(svc, Number(qtyInput.value) + svc.stepQty);
-                state.draftQty[svc.id] = next;
-                qtyInput.value = next;
-              }
-            });
-
-            const addBtn = el('button', {
-              type: 'button',
-              class: `btn btn-sm ${inCartQty > 0 ? 'btn-secondary' : 'btn-primary'}`,
-              style: 'flex: 1;',
-              disabled: outOfStock,
-              text: outOfStock ? 'Agotado' : inCartQty > 0 ? `Actualizar (${inCartQty})` : 'Agregar',
-              onclick: () => {
-                const q = clampServiceQty(svc, Number(qtyInput.value));
-                state.draftQty[svc.id] = q;
-                state.cart[svc.id] = q;
-                state.lastQuote = null;
-                document.getElementById('confirmBox').classList.add('hidden');
-                renderServiceGrid();
-                renderCart();
-                showToast(`${svc.name}: ${q} ${svc.unit} en cotización`, 'ok');
-              }
-            });
-
-            grid.appendChild(
-              el('article', { class: `service-card ${inCartQty > 0 ? 'in-cart' : ''}` }, [
-                el('div', {}, [
-                  el('div', { class: 'service-top' }, [
-                    el('span', { class: 'badge', text: svc.category || 'General' }),
-                    stockBadge
-                  ]),
-                  el('h3', { text: svc.name }),
-                  el('div', { class: 'price-row' }, [
-                    el('span', { class: 'price-val', text: formatMoney(svc.unitPrice) }),
-                    el('span', { class: 'price-unit', text: `/ ${svc.unit}` })
-                  ]),
-                  svc.description ? el('p', { class: 'muted small', text: svc.description }) : null,
-                  el('p', {
-                    class: 'muted small',
-                    style: 'margin-top: 0.45rem; font-size: 0.78rem;',
-                    text: `Mínimo: ${svc.minQty} ${svc.unit} · Incremento: ${svc.stepQty} ${svc.unit}`
-                  })
-                ]),
-                el('div', { class: 'qty-actions' }, [
-                  el('div', { class: 'stepper' }, [decBtn, qtyInput, incBtn]),
-                  addBtn
-                ])
-              ])
-            );
-          });
+          cats.forEach((cat) => bar.appendChild(el('button', {
+            type: 'button', class: `pill ${state.selectedCategory === cat ? 'active' : ''}`, text: cat,
+            onclick: () => { state.selectedCategory = cat; renderCategories(); renderServiceGrid(); }
+          })));
         }
 
         function clampServiceQty(svc, raw) {
@@ -1688,258 +1020,243 @@
           return round(q, 3);
         }
 
+        function renderServiceGrid() {
+          const grid = document.getElementById('serviceGrid');
+          const q = state.searchQuery.trim().toLowerCase();
+          const list = state.publicServices.filter((s) => {
+            if (state.selectedCategory !== 'Todas' && (s.category || 'General') !== state.selectedCategory) return false;
+            if (!q) return true;
+            return s.name.toLowerCase().includes(q) || (s.description || '').toLowerCase().includes(q) || (s.category || '').toLowerCase().includes(q) || (s.unit || '').toLowerCase().includes(q);
+          });
+          document.getElementById('catalogCount').textContent = `${list.length} ${list.length === 1 ? 'servicio' : 'servicios'}`;
+          grid.textContent = '';
+          if (!list.length) {
+            grid.appendChild(el('div', { class: 'empty-state', style: 'grid-column:1/-1;', text: 'No hay servicios que coincidan con tu búsqueda.' }));
+            return;
+          }
+
+          list.forEach((svc) => {
+            const inCartQty = state.cart[svc.id] || 0;
+            const outOfStock = state.config.trackStock && svc.stock !== null && svc.stock <= 0;
+            const lowStock = state.config.trackStock && svc.stock !== null && svc.stock > 0 && svc.stock <= svc.minQty * 5;
+            const draft = state.draftQty[svc.id] !== undefined ? state.draftQty[svc.id] : (inCartQty || svc.minQty || 1);
+            const activeTier = inCartQty > 0 ? getAppliedTier(svc, inCartQty) : null;
+
+            const stockBadge = (svc.stock === null || !state.config.trackStock)
+              ? el('span', { class: 'badge badge-ok', text: 'Bajo demanda' })
+              : outOfStock
+                ? el('span', { class: 'badge badge-out', text: 'Agotado' })
+                : lowStock
+                  ? el('span', { class: 'badge badge-warn', text: `Quedan ${svc.stock} ${svc.unit}` })
+                  : el('span', { class: 'badge badge-ok', text: `Disp: ${svc.stock} ${svc.unit}` });
+
+            const qtyInput = el('input', {
+              type: 'number', min: svc.minQty, step: svc.stepQty,
+              max: state.config.trackStock && svc.stock !== null ? svc.stock : null,
+              value: draft, disabled: outOfStock, 'aria-label': `Cantidad de ${svc.name}`
+            });
+            qtyInput.addEventListener('change', () => { state.draftQty[svc.id] = clampServiceQty(svc, Number(qtyInput.value)); qtyInput.value = state.draftQty[svc.id]; });
+
+            grid.appendChild(el('article', { class: `service-card ${inCartQty > 0 ? 'in-cart' : ''}` }, [
+              el('div', {}, [
+                el('div', { class: 'service-top' }, [el('span', { class: 'badge', text: svc.category || 'General' }), stockBadge]),
+                el('h3', { text: svc.name }),
+                el('div', { class: 'price-row' }, [
+                  el('span', { class: 'price-val', text: formatMoney(svc.unitPrice) }),
+                  el('span', { class: 'price-unit', text: `/ ${svc.unit}` })
+                ]),
+                svc.description ? el('p', { class: 'muted small', text: svc.description }) : null,
+                (svc.bulkTiers && svc.bulkTiers.length > 0) ? el('div', { class: 'tiers-row' }, svc.bulkTiers.map((t) =>
+                  el('span', { class: `tier-chip ${activeTier && activeTier.minQty === t.minQty ? 'hit' : ''}`, text: `≥${t.minQty} ${svc.unit}: -${t.discountPercent}%` })
+                )) : null,
+                el('p', { class: 'muted small', style: 'margin-top:0.42rem; font-size:0.76rem;', text: `Mín: ${svc.minQty} ${svc.unit} · Paso: ${svc.stepQty} ${svc.unit}` })
+              ]),
+              el('div', { class: 'qty-actions' }, [
+                el('div', { class: 'stepper' }, [
+                  el('button', { type: 'button', text: '−', disabled: outOfStock, onclick: () => { const n = clampServiceQty(svc, Number(qtyInput.value) - svc.stepQty); state.draftQty[svc.id] = n; qtyInput.value = n; } }),
+                  qtyInput,
+                  el('button', { type: 'button', text: '+', disabled: outOfStock, onclick: () => { const n = clampServiceQty(svc, Number(qtyInput.value) + svc.stepQty); state.draftQty[svc.id] = n; qtyInput.value = n; } })
+                ]),
+                el('button', {
+                  type: 'button', class: `btn btn-sm ${inCartQty > 0 ? 'btn-secondary' : 'btn-primary'}`, style: 'flex:1;', disabled: outOfStock,
+                  text: outOfStock ? 'Agotado' : inCartQty > 0 ? `Actualizar (${inCartQty})` : 'Agregar',
+                  onclick: () => {
+                    const qv = clampServiceQty(svc, Number(qtyInput.value));
+                    state.draftQty[svc.id] = qv;
+                    state.cart[svc.id] = qv;
+                    state.lastQuote = null;
+                    document.getElementById('confirmBox').classList.add('hidden');
+                    verifyAppliedPackage();
+                    renderCombos();
+                    renderServiceGrid();
+                    renderCart();
+                    showToast(`${svc.name}: ${qv} ${svc.unit}`, 'ok');
+                  }
+                })
+              ])
+            ]));
+          });
+        }
+
+        function verifyAppliedPackage() {
+          if (!state.appliedPackageId) return;
+          const pkg = state.publicPackages.find((p) => p.id === state.appliedPackageId);
+          if (!pkg || !pkg.items.every((pi) => (state.cart[pi.serviceId] || 0) >= pi.qty)) {
+            state.appliedPackageId = null;
+          }
+        }
+
         function computeQuoteTotals() {
+          verifyAppliedPackage();
           const items = [];
-          let subtotal = 0;
+          let grossSubtotal = 0, volumeDiscountTotal = 0, subtotal = 0;
           Object.entries(state.cart).forEach(([id, qty]) => {
             const svc = state.publicServices.find((s) => s.id === id);
             if (!svc || qty <= 0) return;
-            const lineTotal = round(qty * svc.unitPrice, 2);
+            const grossLine = round(qty * svc.unitPrice, 2);
+            const tier = getAppliedTier(svc, qty);
+            const bulkRate = tier ? tier.discountPercent : 0;
+            const bulkAmt = round(grossLine * (bulkRate / 100), 2);
+            const lineTotal = round(grossLine - bulkAmt, 2);
+            grossSubtotal = round(grossSubtotal + grossLine, 2);
+            volumeDiscountTotal = round(volumeDiscountTotal + bulkAmt, 2);
             subtotal = round(subtotal + lineTotal, 2);
-            items.push({
-              id: svc.id,
-              name: svc.name,
-              category: svc.category,
-              unit: svc.unit,
-              qty,
-              unitPrice: svc.unitPrice,
-              lineTotal
-            });
+            items.push({ id: svc.id, name: svc.name, category: svc.category, unit: svc.unit, qty, unitPrice: svc.unitPrice, grossLine, bulkDiscountRate: bulkRate, bulkDiscountAmount: bulkAmt, lineTotal });
           });
+
+          let appliedPackage = null, packageDiscountAmount = 0;
+          if (state.appliedPackageId) {
+            const pkg = state.publicPackages.find((p) => p.id === state.appliedPackageId);
+            if (pkg && pkg.discountPercent > 0) {
+              appliedPackage = { id: pkg.id, name: pkg.name, discountPercent: pkg.discountPercent };
+              packageDiscountAmount = round(subtotal * (pkg.discountPercent / 100), 2);
+            }
+          }
+          const afterPkg = round(Math.max(0, subtotal - packageDiscountAmount), 2);
           const discountRate = Number(state.config.discountRate || 0);
           const taxRate = Number(state.config.taxRate || 0);
-          const discountAmount = round(subtotal * (discountRate / 100), 2);
-          const taxableBase = round(Math.max(0, subtotal - discountAmount), 2);
+          const discountAmount = round(afterPkg * (discountRate / 100), 2);
+          const taxableBase = round(Math.max(0, afterPkg - discountAmount), 2);
           const taxAmount = round(taxableBase * (taxRate / 100), 2);
           const total = round(taxableBase + taxAmount, 2);
           return {
-            items,
-            subtotal,
-            discountLabel: state.config.discountLabel || 'Descuento',
-            discountRate,
-            discountAmount,
-            taxableBase,
-            taxName: state.config.taxName || 'IVA',
-            taxRate,
-            taxAmount,
-            total
+            items, appliedPackage, grossSubtotal, volumeDiscountTotal, subtotal,
+            packageDiscountName: appliedPackage ? appliedPackage.name : null,
+            packageDiscountRate: appliedPackage ? appliedPackage.discountPercent : 0,
+            packageDiscountAmount,
+            discountLabel: state.config.discountLabel || 'Descuento', discountRate, discountAmount,
+            taxableBase, taxName: state.config.taxName || 'IVA', taxRate, taxAmount, total
           };
         }
 
         function renderCart() {
           const calc = computeQuoteTotals();
           const list = document.getElementById('cartList');
-          const totalsBox = document.getElementById('totalsBox');
-          document.getElementById('cartSubtitle').textContent =
-            calc.items.length === 0
-              ? 'Agrega ítems del catálogo'
-              : `${calc.items.length} ${calc.items.length === 1 ? 'ítem seleccionado' : 'ítems seleccionados'}`;
-
+          const box = document.getElementById('totalsBox');
+          document.getElementById('cartSubtitle').textContent = !calc.items.length ? 'Agrega ítems del catálogo' : `${calc.items.length} ${calc.items.length === 1 ? 'ítem' : 'ítems'}`;
           list.textContent = '';
-          if (calc.items.length === 0) {
-            list.appendChild(
-              el('div', {
-                class: 'empty-state',
-                text: 'Aún no has agregado servicios. Elige cantidades en el catálogo para calcular el valor automáticamente.'
-              })
-            );
+
+          if (!calc.items.length) {
+            list.appendChild(el('div', { class: 'empty-state', text: 'Agrega servicios o elige un combo para calcular tu presupuesto al instante.' }));
           } else {
             calc.items.forEach((it) => {
               const svc = state.publicServices.find((s) => s.id === it.id);
-              const qInput = el('input', {
-                type: 'number',
-                value: it.qty,
-                min: svc ? svc.minQty : 1,
-                step: svc ? svc.stepQty : 1,
-                'aria-label': `Cantidad de ${it.name}`
+              const qIn = el('input', { type: 'number', value: it.qty, min: svc ? svc.minQty : 1, step: svc ? svc.stepQty : 1 });
+              qIn.addEventListener('change', () => {
+                const next = svc ? clampServiceQty(svc, Number(qIn.value)) : Math.max(1, Number(qIn.value));
+                state.cart[it.id] = next; state.draftQty[it.id] = next; state.lastQuote = null;
+                verifyAppliedPackage(); renderCombos(); renderServiceGrid(); renderCart();
               });
-              qInput.addEventListener('change', () => {
-                const next = svc ? clampServiceQty(svc, Number(qInput.value)) : Math.max(1, Number(qInput.value));
-                state.cart[it.id] = next;
-                state.draftQty[it.id] = next;
-                renderServiceGrid();
-                renderCart();
-              });
-
-              list.appendChild(
-                el('div', { class: 'cart-item' }, [
-                  el('div', { class: 'cart-item-top' }, [
-                    el('div', {}, [
-                      el('div', { class: 'cart-item-name', text: it.name }),
-                      el('div', { class: 'muted small', text: `${formatMoney(it.unitPrice)} / ${it.unit}` })
-                    ]),
-                    el('button', {
-                      type: 'button',
-                      class: 'icon-x',
-                      text: '×',
-                      'aria-label': `Quitar ${it.name}`,
-                      onclick: () => {
-                        delete state.cart[it.id];
-                        renderServiceGrid();
-                        renderCart();
-                      }
-                    })
+              list.appendChild(el('div', { class: 'cart-item' }, [
+                el('div', { class: 'cart-item-top' }, [
+                  el('div', {}, [
+                    el('div', { class: 'cart-item-name', text: it.name }),
+                    el('div', { class: 'muted small', text: `${formatMoney(it.unitPrice)} / ${it.unit}${it.bulkDiscountRate > 0 ? ` · Desc. vol. -${it.bulkDiscountRate}%` : ''}` })
                   ]),
-                  el('div', { class: 'cart-item-bottom' }, [
-                    el('div', { class: 'stepper' }, [
-                      el('button', {
-                        type: 'button',
-                        text: '−',
-                        onclick: () => {
-                          if (!svc) return;
-                          const next = round(it.qty - svc.stepQty, 3);
-                          if (next < svc.minQty) delete state.cart[it.id];
-                          else {
-                            state.cart[it.id] = next;
-                            state.draftQty[it.id] = next;
-                          }
-                          renderServiceGrid();
-                          renderCart();
-                        }
-                      }),
-                      qInput,
-                      el('button', {
-                        type: 'button',
-                        text: '+',
-                        onclick: () => {
-                          if (!svc) return;
-                          const next = clampServiceQty(svc, it.qty + svc.stepQty);
-                          state.cart[it.id] = next;
-                          state.draftQty[it.id] = next;
-                          renderServiceGrid();
-                          renderCart();
-                        }
-                      })
-                    ]),
-                    el('strong', { class: 'mono', text: formatMoney(it.lineTotal) })
-                  ])
+                  el('button', { type: 'button', class: 'icon-x', text: '×', onclick: () => { delete state.cart[it.id]; state.lastQuote = null; verifyAppliedPackage(); renderCombos(); renderServiceGrid(); renderCart(); } })
+                ]),
+                el('div', { class: 'cart-item-bottom' }, [
+                  el('div', { class: 'stepper' }, [
+                    el('button', { type: 'button', text: '−', onclick: () => { if (!svc) return; const n = round(it.qty - svc.stepQty, 3); if (n < svc.minQty) delete state.cart[it.id]; else { state.cart[it.id] = n; state.draftQty[it.id] = n; } state.lastQuote = null; verifyAppliedPackage(); renderCombos(); renderServiceGrid(); renderCart(); } }),
+                    qIn,
+                    el('button', { type: 'button', text: '+', onclick: () => { if (!svc) return; const n = clampServiceQty(svc, it.qty + svc.stepQty); state.cart[it.id] = n; state.draftQty[it.id] = n; state.lastQuote = null; verifyAppliedPackage(); renderCombos(); renderServiceGrid(); renderCart(); } })
+                  ]),
+                  el('strong', { class: 'mono', text: formatMoney(it.lineTotal) })
                 ])
-              );
+              ]));
             });
           }
 
-          totalsBox.textContent = '';
-          totalsBox.appendChild(
-            el('div', { class: 'total-row' }, [el('span', { text: 'Subtotal' }), el('span', { text: formatMoney(calc.subtotal) })])
-          );
+          box.textContent = '';
+          if (calc.volumeDiscountTotal > 0) {
+            box.appendChild(el('div', { class: 'total-row discount' }, [el('span', { text: 'Ahorro por volumen incluido' }), el('span', { text: `−${formatMoney(calc.volumeDiscountTotal)}` })]));
+          }
+          box.appendChild(el('div', { class: 'total-row' }, [el('span', { text: 'Subtotal' }), el('span', { text: formatMoney(calc.subtotal) })]));
+          if (calc.packageDiscountAmount > 0) {
+            box.appendChild(el('div', { class: 'total-row discount' }, [el('span', { text: `Combo: ${calc.packageDiscountName} (-${calc.packageDiscountRate}%)` }), el('span', { text: `−${formatMoney(calc.packageDiscountAmount)}` })]));
+          }
           if (calc.discountRate > 0) {
-            totalsBox.appendChild(
-              el('div', { class: 'total-row discount' }, [
-                el('span', { text: `${calc.discountLabel} (${calc.discountRate}%)` }),
-                el('span', { text: `−${formatMoney(calc.discountAmount)}` })
-              ])
-            );
+            box.appendChild(el('div', { class: 'total-row discount' }, [el('span', { text: `${calc.discountLabel} (${calc.discountRate}%)` }), el('span', { text: `−${formatMoney(calc.discountAmount)}` })]));
           }
           if (calc.taxRate > 0) {
-            totalsBox.appendChild(
-              el('div', { class: 'total-row' }, [
-                el('span', { text: `${calc.taxName} (${calc.taxRate}%)` }),
-                el('span', { text: formatMoney(calc.taxAmount) })
-              ])
-            );
+            box.appendChild(el('div', { class: 'total-row' }, [el('span', { text: `${calc.taxName} (${calc.taxRate}%)` }), el('span', { text: formatMoney(calc.taxAmount) })]));
           }
-          totalsBox.appendChild(
-            el('div', { class: 'total-row grand' }, [
-              el('span', { text: 'Total estimado' }),
-              el('span', { text: formatMoney(calc.total) })
-            ])
-          );
+          box.appendChild(el('div', { class: 'total-row grand' }, [el('span', { text: 'Total estimado' }), el('span', { text: formatMoney(calc.total) })]));
         }
 
-        function buildQuoteSummaryText(quoteObj) {
+        function buildQuoteSummaryText(qObj) {
           const cfg = state.config;
-          const q = quoteObj || {
-            quoteId: 'BORRADOR',
-            items: computeQuoteTotals().items,
-            totals: computeQuoteTotals(),
-            customer: Object.fromEntries(new FormData(document.getElementById('quoteForm')).entries())
-          };
-          const lines = [
+          const calc = computeQuoteTotals();
+          const q = qObj || { quoteId: 'BORRADOR', items: calc.items, totals: calc, customer: Object.fromEntries(new FormData(document.getElementById('quoteForm')).entries()) };
+          return [
             `*Cotización — ${cfg.brandName}*`,
             q.quoteId !== 'BORRADOR' ? `Código: ${q.quoteId}` : null,
             q.customer && q.customer.nombre ? `Cliente: ${q.customer.nombre}` : null,
             q.customer && q.customer.espacio ? `Proyecto: ${q.customer.espacio}` : null,
             '',
             '*Detalle:*',
-            ...q.items.map(
-              (it) => `• ${it.name}: ${it.qty} ${it.unit} × ${formatMoney(it.unitPrice)} = ${formatMoney(it.lineTotal)}`
-            ),
+            ...q.items.map((it) => `• ${it.name}: ${it.qty} ${it.unit} × ${formatMoney(it.unitPrice)}${it.bulkDiscountRate > 0 ? ` (-${it.bulkDiscountRate}% vol.)` : ''} = ${formatMoney(it.lineTotal)}`),
             '',
+            q.totals.volumeDiscountTotal > 0 ? `Ahorro volumen: -${formatMoney(q.totals.volumeDiscountTotal)}` : null,
             `Subtotal: ${formatMoney(q.totals.subtotal)}`,
-            q.totals.discountRate > 0
-              ? `${q.totals.discountLabel} (${q.totals.discountRate}%): -${formatMoney(q.totals.discountAmount)}`
-              : null,
-            q.totals.taxRate > 0
-              ? `${q.totals.taxName} (${q.totals.taxRate}%): ${formatMoney(q.totals.taxAmount)}`
-              : null,
+            q.totals.packageDiscountAmount > 0 ? `Descuento combo (${q.totals.packageDiscountName}): -${formatMoney(q.totals.packageDiscountAmount)}` : null,
+            q.totals.discountRate > 0 ? `${q.totals.discountLabel} (${q.totals.discountRate}%): -${formatMoney(q.totals.discountAmount)}` : null,
+            q.totals.taxRate > 0 ? `${q.totals.taxName} (${q.totals.taxRate}%): ${formatMoney(q.totals.taxAmount)}` : null,
             `*TOTAL ESTIMADO: ${formatMoney(q.totals.total)}*`,
             `Vigencia: ${cfg.quoteValidityDays} días`
-          ];
-          return lines.filter((l) => l !== null).join('\n');
+          ].filter((l) => l !== null).join('\n');
         }
 
-        function openWhatsApp(quoteObj) {
-          const items = quoteObj ? quoteObj.items : computeQuoteTotals().items;
-          if (!items || items.length === 0) {
-            showToast('Agrega al menos un servicio para enviarlo por WhatsApp.', 'err');
-            return;
-          }
+        function openWhatsApp(qObj) {
+          const items = qObj ? qObj.items : computeQuoteTotals().items;
+          if (!items || !items.length) { showToast('Agrega al menos un servicio para enviarlo por WhatsApp.', 'err'); return; }
           const phone = String(state.config.whatsapp || '').replace(/\D/g, '');
-          if (!phone) {
-            showToast('El negocio aún no ha configurado un número de WhatsApp.', 'err');
-            return;
-          }
-          const text = buildQuoteSummaryText(quoteObj);
-          window.open(`https://wa.me/${phone}?text=${encodeURIComponent(text)}`, '_blank', 'noopener,noreferrer');
+          if (!phone) { showToast('Configura un número de WhatsApp en el Panel Admin.', 'err'); return; }
+          window.open(`https://wa.me/${phone}?text=${encodeURIComponent(buildQuoteSummaryText(qObj))}`, '_blank', 'noopener,noreferrer');
         }
 
-        function prepareAndPrint(quoteObj) {
+        function prepareAndPrint(qObj) {
           const calc = computeQuoteTotals();
-          const data = quoteObj || {
-            quoteId: 'BORRADOR',
-            createdAt: new Date().toISOString(),
-            customer: Object.fromEntries(new FormData(document.getElementById('quoteForm')).entries()),
-            items: calc.items,
-            totals: calc
-          };
-          if (!data.items || data.items.length === 0) {
-            showToast('Agrega servicios antes de imprimir la cotización.', 'err');
-            return;
-          }
+          const data = qObj || { quoteId: 'BORRADOR', createdAt: new Date().toISOString(), customer: Object.fromEntries(new FormData(document.getElementById('quoteForm')).entries()), items: calc.items, totals: calc };
+          if (!data.items || !data.items.length) { showToast('Agrega servicios antes de imprimir.', 'err'); return; }
           const area = document.getElementById('printArea');
           area.textContent = '';
           area.appendChild(el('h1', { text: state.config.brandName }));
           area.appendChild(el('p', { text: `${state.config.tagline} · ${state.config.email || ''} · ${state.config.whatsapp ? '+' + state.config.whatsapp : ''}` }));
           area.appendChild(el('p', { style: 'margin-top:8px;', text: `Código: ${data.quoteId} · Fecha: ${new Date(data.createdAt).toLocaleString(state.config.locale || 'es-CO')}` }));
-          if (data.customer && data.customer.nombre) {
-            area.appendChild(el('p', { text: `Cliente: ${data.customer.nombre} · Tel: ${data.customer.telefono || ''} · Tipo: ${data.customer.espacio || ''}` }));
-          }
-          const tbl = el('table', {}, [
-            el('thead', {}, el('tr', {}, [
-              el('th', { text: 'Servicio' }),
-              el('th', { text: 'Cantidad' }),
-              el('th', { text: 'Unidad' }),
-              el('th', { text: 'Precio unit.' }),
-              el('th', { text: 'Subtotal' })
-            ])),
-            el('tbody', {}, data.items.map((it) =>
-              el('tr', {}, [
-                el('td', { text: it.name }),
-                el('td', { text: String(it.qty) }),
-                el('td', { text: it.unit }),
-                el('td', { text: formatMoney(it.unitPrice) }),
-                el('td', { text: formatMoney(it.lineTotal) })
-              ])
-            ))
-          ]);
-          area.appendChild(tbl);
+          if (data.customer && data.customer.nombre) area.appendChild(el('p', { text: `Cliente: ${data.customer.nombre} · Tel: ${data.customer.telefono || ''} · Tipo: ${data.customer.espacio || ''}` }));
+          area.appendChild(el('table', {}, [
+            el('thead', {}, el('tr', {}, ['Servicio', 'Cantidad', 'Unidad', 'P. unitario', 'Desc. vol.', 'Subtotal'].map((h) => el('th', { text: h })))),
+            el('tbody', {}, data.items.map((it) => el('tr', {}, [
+              el('td', { text: it.name }), el('td', { text: String(it.qty) }), el('td', { text: it.unit }),
+              el('td', { text: formatMoney(it.unitPrice) }), el('td', { text: it.bulkDiscountRate > 0 ? `-${it.bulkDiscountRate}%` : '—' }),
+              el('td', { text: formatMoney(it.lineTotal) })
+            ])))
+          ]));
           area.appendChild(el('p', { style: 'margin-top:12px; text-align:right;', text: `Subtotal: ${formatMoney(data.totals.subtotal)}` }));
-          if (data.totals.discountRate > 0) {
-            area.appendChild(el('p', { style: 'text-align:right;', text: `${data.totals.discountLabel} (${data.totals.discountRate}%): -${formatMoney(data.totals.discountAmount)}` }));
-          }
-          if (data.totals.taxRate > 0) {
-            area.appendChild(el('p', { style: 'text-align:right;', text: `${data.totals.taxName} (${data.totals.taxRate}%): ${formatMoney(data.totals.taxAmount)}` }));
-          }
+          if (data.totals.packageDiscountAmount > 0) area.appendChild(el('p', { style: 'text-align:right;', text: `Combo: -${formatMoney(data.totals.packageDiscountAmount)}` }));
+          if (data.totals.discountRate > 0) area.appendChild(el('p', { style: 'text-align:right;', text: `${data.totals.discountLabel} (${data.totals.discountRate}%): -${formatMoney(data.totals.discountAmount)}` }));
+          if (data.totals.taxRate > 0) area.appendChild(el('p', { style: 'text-align:right;', text: `${data.totals.taxName} (${data.totals.taxRate}%): ${formatMoney(data.totals.taxAmount)}` }));
           area.appendChild(el('h2', { style: 'text-align:right; margin-top:6px;', text: `TOTAL ESTIMADO: ${formatMoney(data.totals.total)}` }));
           area.appendChild(el('p', { style: 'margin-top:14px; font-size:12px;', text: `Vigencia: ${state.config.quoteValidityDays} días. ${state.config.terms || ''}` }));
           window.print();
@@ -1947,36 +1264,21 @@
 
         async function handleQuoteSubmit(e) {
           e.preventDefault();
-          const form = e.target;
           const statusEl = document.getElementById('quoteStatus');
           const btn = document.getElementById('submitQuoteBtn');
           const calc = computeQuoteTotals();
+          statusEl.className = 'status-msg'; statusEl.textContent = '';
+          if (!calc.items.length) { statusEl.className = 'status-msg status-err'; statusEl.textContent = 'Agrega al menos un servicio antes de enviar.'; return; }
 
-          statusEl.className = 'status-msg';
-          statusEl.textContent = '';
-
-          if (calc.items.length === 0) {
-            statusEl.className = 'status-msg status-err';
-            statusEl.textContent = 'Agrega al menos un servicio del catálogo antes de enviar.';
-            return;
-          }
-
-          const fd = Object.fromEntries(new FormData(form).entries());
+          const fd = Object.fromEntries(new FormData(e.target).entries());
           const payload = {
             website: fd.website || '',
-            customer: {
-              nombre: fd.nombre,
-              telefono: fd.telefono,
-              correo: fd.correo,
-              espacio: fd.espacio,
-              notas: fd.notas || ''
-            },
+            appliedPackageId: state.appliedPackageId,
+            customer: { nombre: fd.nombre, telefono: fd.telefono, correo: fd.correo, espacio: fd.espacio, notas: fd.notas || '' },
             items: calc.items.map((it) => ({ id: it.id, qty: it.qty }))
           };
 
-          btn.disabled = true;
-          btn.textContent = 'Generando...';
-
+          btn.disabled = true; btn.textContent = 'Generando...';
           try {
             let res;
             if (IS_GAS) {
@@ -1984,267 +1286,159 @@
             } else {
               if (payload.website) throw new Error('Solicitud rechazada.');
               const quoteId = 'DEMO-' + Date.now().toString().slice(-6);
-              res = {
-                ok: true,
-                quoteId,
-                createdAt: new Date().toISOString(),
-                items: calc.items,
-                totals: calc,
-                customer: payload.customer,
-                status: 'Nueva',
-                message: '¡Cotización generada en modo demo local!'
-              };
-              const list = localLoad(LOCAL_KEYS.quotes, []);
-              list.unshift(res);
-              localSave(LOCAL_KEYS.quotes, list.slice(0, 100));
-              state.recentQuotes = list;
+              res = { ok: true, quoteId, createdAt: new Date().toISOString(), items: calc.items, totals: calc, customer: payload.customer, status: 'Nueva', stockDeducted: false, message: '¡Cotización generada en modo local!' };
+              const list = localLoad(LOCAL_KEYS.quotes, []); list.unshift(res); localSave(LOCAL_KEYS.quotes, list.slice(0, 100)); state.recentQuotes = list;
             }
-
             state.lastQuote = Object.assign({ customer: payload.customer }, res);
             renderConfirmationBox(state.lastQuote);
-            statusEl.className = 'status-msg status-ok';
-            statusEl.textContent = `${res.message} Código: ${res.quoteId}`;
+            statusEl.className = 'status-msg status-ok'; statusEl.textContent = `${res.message} Código: ${res.quoteId}`;
             showToast(`Cotización ${res.quoteId} generada`, 'ok');
           } catch (err) {
-            statusEl.className = 'status-msg status-err';
-            statusEl.textContent = err.message;
+            statusEl.className = 'status-msg status-err'; statusEl.textContent = err.message;
           } finally {
-            btn.disabled = false;
-            btn.textContent = 'Generar cotización automática';
+            btn.disabled = false; btn.textContent = 'Generar cotización automática';
           }
         }
 
         function renderConfirmationBox(q) {
           const box = document.getElementById('confirmBox');
-          box.textContent = '';
-          box.classList.remove('hidden');
+          box.textContent = ''; box.classList.remove('hidden');
           box.appendChild(el('strong', { text: `Cotización registrada: ${q.quoteId}` }));
-          box.appendChild(
-            el('p', {
-              class: 'small',
-              text: `Total estimado: ${formatMoney(q.totals.total)} (${q.items.length} ítems).`
-            })
-          );
-          box.appendChild(
-            el('div', { style: 'display:flex; gap:0.45rem; flex-wrap:wrap;' }, [
-              el('button', {
-                type: 'button',
-                class: 'btn btn-secondary btn-sm',
-                text: 'Enviar por WhatsApp',
-                onclick: () => openWhatsApp(q)
-              }),
-              el('button', {
-                type: 'button',
-                class: 'btn btn-ghost btn-sm',
-                text: 'Copiar resumen',
-                onclick: async () => {
-                  try {
-                    await navigator.clipboard.writeText(buildQuoteSummaryText(q));
-                    showToast('Resumen copiado al portapapeles', 'ok');
-                  } catch (_e) {
-                    showToast('No fue posible copiar automáticamente.', 'err');
-                  }
-                }
-              }),
-              el('button', {
-                type: 'button',
-                class: 'btn btn-ghost btn-sm',
-                text: 'Imprimir / PDF',
-                onclick: () => prepareAndPrint(q)
-              })
-            ])
-          );
+          box.appendChild(el('p', { class: 'small', text: `Total estimado: ${formatMoney(q.totals.total)} (${q.items.length} ítems).` }));
+          box.appendChild(el('div', { style: 'display:flex; gap:0.45rem; flex-wrap:wrap;' }, [
+            el('button', { type: 'button', class: 'btn btn-secondary btn-sm', text: 'WhatsApp', onclick: () => openWhatsApp(q) }),
+            el('button', { type: 'button', class: 'btn btn-ghost btn-sm', text: 'Copiar', onclick: async () => { try { await navigator.clipboard.writeText(buildQuoteSummaryText(q)); showToast('Resumen copiado', 'ok'); } catch (_e) { showToast('No se pudo copiar.', 'err'); } } }),
+            el('button', { type: 'button', class: 'btn btn-ghost btn-sm', text: 'Imprimir / PDF', onclick: () => prepareAndPrint(q) })
+          ]));
         }
 
-        /* ---------- Mode Switching & Admin Auth ---------- */
+        /* ---------- Admin Mode ---------- */
         function switchMode(mode) {
           const isClient = mode === 'client';
           document.getElementById('clientView').classList.toggle('hidden', !isClient);
           document.getElementById('adminView').classList.toggle('hidden', isClient);
           document.getElementById('navClientBtn').classList.toggle('active', isClient);
           document.getElementById('navAdminBtn').classList.toggle('active', !isClient);
-          document.getElementById('navClientBtn').setAttribute('aria-selected', String(isClient));
-          document.getElementById('navAdminBtn').setAttribute('aria-selected', String(!isClient));
-
-          if (!isClient) openAdminPanel();
-          else renderAllPublic();
+          if (!isClient) openAdminPanel(); else renderAllPublic();
         }
 
         async function openAdminPanel() {
           const loginSec = document.getElementById('adminLoginSection');
           const dash = document.getElementById('adminDashboard');
-
           if (!IS_GAS) {
             state.adminServices = localLoad(LOCAL_KEYS.services, DEFAULT_LOCAL_SERVICES);
+            state.adminPackages = localLoad(LOCAL_KEYS.packages, DEFAULT_LOCAL_PACKAGES);
             state.recentQuotes = localLoad(LOCAL_KEYS.quotes, []);
-            loginSec.classList.add('hidden');
-            dash.classList.remove('hidden');
-            renderAdminAll();
-            return;
+            state.kpis = computeLocalKpis();
+            loginSec.classList.add('hidden'); dash.classList.remove('hidden'); renderAdminAll(); return;
           }
-
           if (!state.adminConfigured) {
-            dash.classList.add('hidden');
-            loginSec.classList.remove('hidden');
+            dash.classList.add('hidden'); loginSec.classList.remove('hidden');
             document.getElementById('adminPinLabel').classList.add('hidden');
             document.getElementById('adminLoginSubmit').classList.add('hidden');
-            document.getElementById('adminLoginInfo').textContent =
-              'Para habilitar el Panel Administrador en Google Apps Script, abre Configuración del proyecto → Propiedades del script y añade la propiedad ADMIN_PIN con tu clave privada. Luego recarga esta página.';
+            document.getElementById('adminLoginInfo').textContent = 'Configura la propiedad ADMIN_PIN en Google Apps Script → Configuración del proyecto → Propiedades del script y recarga la página.';
             return;
           }
-
           if (state.adminToken) {
             try {
               const res = await gasCall('adminGetData', state.adminToken);
-              applyAdminPayload(res.data);
-              loginSec.classList.add('hidden');
-              dash.classList.remove('hidden');
-              renderAdminAll();
-              return;
-            } catch (_e) {
-              state.adminToken = '';
-              sessionStorage.removeItem('adm_token');
-            }
+              applyAdminPayload(res.data); loginSec.classList.add('hidden'); dash.classList.remove('hidden'); renderAdminAll(); return;
+            } catch (_e) { state.adminToken = ''; sessionStorage.removeItem('adm_token'); }
           }
-
-          dash.classList.add('hidden');
-          loginSec.classList.remove('hidden');
-          document.getElementById('adminPinLabel').classList.remove('hidden');
-          document.getElementById('adminLoginSubmit').classList.remove('hidden');
+          dash.classList.add('hidden'); loginSec.classList.remove('hidden');
         }
 
-        async function handleAdminLogin(e) {
-          e.preventDefault();
-          const pin = document.getElementById('adminPinInput').value;
-          const status = document.getElementById('adminLoginStatus');
-          status.textContent = '';
-          try {
-            const res = await gasCall('adminLogin', pin);
-            state.adminToken = res.token;
-            sessionStorage.setItem('adm_token', res.token);
-            document.getElementById('adminPinInput').value = '';
-            applyAdminPayload(res.data);
-            document.getElementById('adminLoginSection').classList.add('hidden');
-            document.getElementById('adminDashboard').classList.remove('hidden');
-            renderAdminAll();
-            showToast('Sesión de administrador iniciada', 'ok');
-          } catch (err) {
-            status.textContent = err.message;
-          }
+        function applyAdminPayload(d) {
+          state.config = d.config; state.adminServices = d.services || []; state.adminPackages = d.packages || [];
+          state.recentQuotes = d.recentQuotes || []; state.kpis = d.kpis || computeLocalKpis();
+          state.storage = d.storage; state.hasSheet = Boolean(d.hasSheet);
+          syncLocalPublic();
         }
 
-        async function handleAdminLogout() {
-          if (IS_GAS && state.adminToken) {
-            try {
-              await gasCall('adminLogout', state.adminToken);
-            } catch (_e) {}
-          }
-          state.adminToken = '';
-          sessionStorage.removeItem('adm_token');
-          switchMode('client');
-          showToast('Sesión cerrada', 'ok');
-        }
-
-        function applyAdminPayload(data) {
-          state.config = data.config;
-          state.adminServices = data.services || [];
-          state.publicServices = state.adminServices.filter((s) => s.active);
-          state.recentQuotes = data.recentQuotes || [];
-          state.storage = data.storage;
-          state.hasSheet = Boolean(data.hasSheet);
-          state.hasEmail = Boolean(data.hasEmail);
-        }
-
-        /* ---------- Admin Rendering ---------- */
         function renderAdminAll() {
-          const storageLabels = {
-            sheet: 'Almacenamiento activo: Google Sheets (Config, Servicios y Cotizaciones).',
-            properties: 'Almacenamiento activo: Propiedades del script (configura APP_SHEET_ID para historial de cotizaciones).',
-            local: 'Almacenamiento activo: navegador local (modo demo sin servidor).'
+          const labels = {
+            sheet: 'Almacenamiento: Google Sheets (Config, Servicios, Paquetes y Cotizaciones).',
+            properties: 'Almacenamiento: Propiedades del script (define APP_SHEET_ID para historial e inventario persistente).',
+            local: 'Almacenamiento: navegador local (modo vista previa).'
           };
-          document.getElementById('adminStorageHint').textContent =
-            storageLabels[state.storage] || storageLabels.local;
-
+          document.getElementById('adminStorageHint').textContent = labels[state.storage] || labels.local;
+          renderAdminKpis();
           renderAdminServicesTable();
+          renderAdminPackages();
           populateAdminConfigForm();
           renderAdminQuotes();
           switchAdminTab(state.activeTab);
         }
 
+        function renderAdminKpis() {
+          const k = IS_GAS ? (state.kpis || computeLocalKpis()) : computeLocalKpis();
+          const wrap = document.getElementById('adminKpis');
+          wrap.textContent = '';
+          [
+            ['Cotizaciones', String(k.totalQuotes)],
+            ['Aprobadas', String(k.approvedQuotes)],
+            ['Valor cotizado', formatMoney(k.totalQuotedValue)],
+            ['Valor aprobado', formatMoney(k.approvedValue)],
+            ['Stock bajo', String(k.lowStockCount)]
+          ].forEach(([label, val]) => wrap.appendChild(el('div', { class: 'kpi-card' }, [
+            el('span', { class: 'kpi-label', text: label }),
+            el('strong', { class: 'kpi-val', text: val })
+          ])));
+        }
+
         function switchAdminTab(tab) {
           state.activeTab = tab;
-          document.querySelectorAll('.tab-btn').forEach((b) => {
-            b.classList.toggle('active', b.dataset.tab === tab);
-          });
-          ['services', 'config', 'quotes', 'backup'].forEach((t) => {
-            document.getElementById(`tab-${t}`).classList.toggle('hidden', t !== tab);
-          });
+          document.querySelectorAll('.tab-btn').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
+          ['services', 'packages', 'config', 'quotes', 'backup'].forEach((t) => document.getElementById(`tab-${t}`).classList.toggle('hidden', t !== tab));
         }
 
         function renderAdminServicesTable() {
           const body = document.getElementById('adminServicesBody');
           const q = state.adminSearch.trim().toLowerCase();
-          const list = state.adminServices.filter(
-            (s) =>
-              !q ||
-              s.name.toLowerCase().includes(q) ||
-              (s.category || '').toLowerCase().includes(q) ||
-              (s.unit || '').toLowerCase().includes(q)
-          );
+          const list = state.adminServices.filter((s) => !q || s.name.toLowerCase().includes(q) || (s.category || '').toLowerCase().includes(q) || (s.unit || '').toLowerCase().includes(q));
           body.textContent = '';
+          if (!list.length) { body.appendChild(el('tr', {}, el('td', { colspan: '7', class: 'muted', text: 'No hay servicios.' }))); return; }
 
-          if (list.length === 0) {
-            body.appendChild(
-              el('tr', {}, el('td', { colspan: '7', class: 'muted', text: 'No hay servicios registrados.' }))
-            );
+          list.forEach((svc) => body.appendChild(el('tr', {}, [
+            el('td', {}, [el('strong', { text: svc.name }), svc.description ? el('div', { class: 'muted small', text: svc.description }) : null]),
+            el('td', { text: svc.category || 'General' }),
+            el('td', { class: 'mono', text: `${formatMoney(svc.unitPrice)} / ${svc.unit}` }),
+            el('td', { class: 'small', text: (svc.bulkTiers && svc.bulkTiers.length) ? svc.bulkTiers.map((t) => `≥${t.minQty}: -${t.discountPercent}%`).join(', ') : '—' }),
+            el('td', { text: svc.stock === null ? 'Ilimitado' : `${svc.stock} ${svc.unit}` }),
+            el('td', {}, el('span', { class: `badge ${svc.active ? 'badge-ok' : 'badge-out'}`, text: svc.active ? 'Activo' : 'Oculto' })),
+            el('td', {}, el('div', { style: 'display:flex; gap:0.32rem; flex-wrap:wrap;' }, [
+              el('button', { type: 'button', class: 'btn btn-ghost btn-sm', text: 'Editar', onclick: () => openServiceModal(svc) }),
+              el('button', { type: 'button', class: 'btn btn-ghost btn-sm', text: 'Duplicar', onclick: () => openServiceModal(Object.assign({}, clone(svc), { id: '', name: svc.name + ' (copia)' })) }),
+              el('button', { type: 'button', class: 'btn btn-danger btn-sm', text: 'Eliminar', onclick: () => handleDeleteService(svc) })
+            ]))
+          ])));
+        }
+
+        function renderServiceTiersEditor() {
+          const wrap = document.getElementById('serviceTiersList');
+          wrap.textContent = '';
+          if (!state.editTiers.length) {
+            wrap.appendChild(el('p', { class: 'muted small', text: 'Sin escalas configuradas. Haz clic en "+ Añadir escala" para descontar por volumen.' }));
             return;
           }
-
-          list.forEach((svc) => {
-            body.appendChild(
-              el('tr', {}, [
-                el('td', {}, [
-                  el('strong', { text: svc.name }),
-                  svc.description ? el('div', { class: 'muted small', text: svc.description }) : null
-                ]),
-                el('td', { text: svc.category || 'General' }),
-                el('td', { class: 'mono', text: `${formatMoney(svc.unitPrice)} / ${svc.unit}` }),
-                el('td', { class: 'mono', text: `${svc.minQty} / ${svc.stepQty}` }),
-                el('td', { text: svc.stock === null ? 'Ilimitado' : `${svc.stock} ${svc.unit}` }),
-                el('td', {}, el('span', {
-                  class: `badge ${svc.active ? 'badge-ok' : 'badge-out'}`,
-                  text: svc.active ? 'Activo' : 'Oculto'
-                })),
-                el('td', {}, el('div', { style: 'display:flex; gap:0.35rem; flex-wrap:wrap;' }, [
-                  el('button', {
-                    type: 'button',
-                    class: 'btn btn-ghost btn-sm',
-                    text: 'Editar',
-                    onclick: () => openServiceModal(svc)
-                  }),
-                  el('button', {
-                    type: 'button',
-                    class: 'btn btn-danger btn-sm',
-                    text: 'Eliminar',
-                    onclick: () => handleDeleteService(svc)
-                  })
-                ]))
-              ])
-            );
+          state.editTiers.forEach((tier, idx) => {
+            const mq = el('input', { type: 'number', min: '0.001', step: '0.001', value: tier.minQty, placeholder: 'Desde cantidad' });
+            const dp = el('input', { type: 'number', min: '0.01', max: '100', step: '0.01', value: tier.discountPercent, placeholder: '% desc.' });
+            mq.addEventListener('change', () => { tier.minQty = Number(mq.value) || 0; });
+            dp.addEventListener('change', () => { tier.discountPercent = Number(dp.value) || 0; });
+            wrap.appendChild(el('div', { class: 'list-row' }, [mq, dp, el('button', { type: 'button', class: 'btn btn-danger btn-sm', text: '×', onclick: () => { state.editTiers.splice(idx, 1); renderServiceTiersEditor(); } })]));
           });
         }
 
         function openServiceModal(svc = null) {
-          const modal = document.getElementById('serviceModal');
           const form = document.getElementById('serviceForm');
-          document.getElementById('serviceModalTitle').textContent = svc ? 'Editar servicio' : 'Nuevo servicio';
-
+          document.getElementById('serviceModalTitle').textContent = svc && svc.id ? 'Editar servicio' : 'Nuevo servicio';
           const unitSel = document.getElementById('serviceUnitSelect');
           unitSel.textContent = '';
           const units = state.config.units && state.config.units.length ? state.config.units : DEFAULT_LOCAL_CONFIG.units;
           units.forEach((u) => unitSel.appendChild(el('option', { value: u, text: u })));
 
-          form.elements.id.value = svc ? svc.id : '';
+          form.elements.id.value = svc && svc.id ? svc.id : '';
           form.elements.name.value = svc ? svc.name : '';
           form.elements.category.value = svc ? svc.category : '';
           form.elements.description.value = svc ? svc.description || '' : '';
@@ -2254,398 +1448,368 @@
           form.elements.stepQty.value = svc ? svc.stepQty : 1;
           form.elements.active.checked = svc ? svc.active !== false : true;
           form.elements.unitCustom.value = '';
-
-          if (svc && units.includes(svc.unit)) {
-            unitSel.value = svc.unit;
-          } else if (svc && svc.unit) {
-            form.elements.unitCustom.value = svc.unit;
-          }
-          modal.classList.remove('hidden');
-          form.elements.name.focus();
-        }
-
-        function closeServiceModal() {
-          document.getElementById('serviceModal').classList.add('hidden');
+          if (svc && units.includes(svc.unit)) unitSel.value = svc.unit;
+          else if (svc && svc.unit) form.elements.unitCustom.value = svc.unit;
+          state.editTiers = svc && Array.isArray(svc.bulkTiers) ? clone(svc.bulkTiers) : [];
+          renderServiceTiersEditor();
+          document.getElementById('serviceModal').classList.remove('hidden');
         }
 
         async function handleSaveService(e) {
           e.preventDefault();
           const form = e.target;
-          const customUnit = form.elements.unitCustom.value.trim();
           const payload = {
             id: form.elements.id.value.trim(),
             name: form.elements.name.value.trim(),
             category: form.elements.category.value.trim() || 'General',
             description: form.elements.description.value.trim(),
-            unit: customUnit || form.elements.unitSelect.value || 'unidad',
+            unit: form.elements.unitCustom.value.trim() || form.elements.unitSelect.value || 'unidad',
             unitPrice: Number(form.elements.unitPrice.value),
             stock: form.elements.stock.value === '' ? null : Number(form.elements.stock.value),
             minQty: Number(form.elements.minQty.value) || 1,
             stepQty: Number(form.elements.stepQty.value) || 1,
+            bulkTiers: state.editTiers.filter((t) => t.minQty > 0 && t.discountPercent > 0).sort((a, b) => a.minQty - b.minQty),
             active: form.elements.active.checked
           };
-
-          const btn = document.getElementById('saveServiceBtn');
-          btn.disabled = true;
           try {
             if (IS_GAS) {
               const res = await gasCall('adminSaveService', state.adminToken, payload);
               state.adminServices = res.services;
-              state.publicServices = state.adminServices.filter((s) => s.active);
+              syncLocalPublic();
               showToast(res.message, 'ok');
             } else {
               if (!payload.id) payload.id = 'SRV-' + Math.random().toString(36).slice(2, 7).toUpperCase();
               const idx = state.adminServices.findIndex((s) => s.id === payload.id);
-              if (idx >= 0) state.adminServices[idx] = payload;
-              else state.adminServices.push(payload);
+              if (idx >= 0) state.adminServices[idx] = payload; else state.adminServices.push(payload);
               localSave(LOCAL_KEYS.services, state.adminServices);
-              state.publicServices = state.adminServices.filter((s) => s.active);
-              showToast(idx >= 0 ? 'Servicio actualizado.' : 'Servicio agregado.', 'ok');
+              syncLocalPublic();
+              showToast(idx >= 0 ? 'Servicio actualizado.' : 'Servicio creado.', 'ok');
             }
-            closeServiceModal();
-            renderAdminServicesTable();
-          } catch (err) {
-            showToast(err.message, 'err');
-          } finally {
-            btn.disabled = false;
-          }
+            document.getElementById('serviceModal').classList.add('hidden');
+            renderAdminServicesTable(); renderAdminKpis();
+          } catch (err) { showToast(err.message, 'err'); }
         }
 
         async function handleDeleteService(svc) {
-          if (!confirm(`¿Eliminar "${svc.name}" del catálogo?`)) return;
+          if (!confirm(`¿Eliminar "${svc.name}"?`)) return;
           try {
             if (IS_GAS) {
               const res = await gasCall('adminDeleteService', state.adminToken, svc.id);
-              state.adminServices = res.services;
-              state.publicServices = state.adminServices.filter((s) => s.active);
-              showToast(res.message, 'ok');
+              state.adminServices = res.services; syncLocalPublic(); showToast(res.message, 'ok');
             } else {
               state.adminServices = state.adminServices.filter((s) => s.id !== svc.id);
-              localSave(LOCAL_KEYS.services, state.adminServices);
-              state.publicServices = state.adminServices.filter((s) => s.active);
-              showToast('Servicio eliminado.', 'ok');
+              localSave(LOCAL_KEYS.services, state.adminServices); syncLocalPublic(); showToast('Servicio eliminado.', 'ok');
             }
-            delete state.cart[svc.id];
-            renderAdminServicesTable();
-          } catch (err) {
-            showToast(err.message, 'err');
-          }
+            delete state.cart[svc.id]; renderAdminServicesTable(); renderAdminKpis();
+          } catch (err) { showToast(err.message, 'err'); }
         }
 
-        function populateAdminConfigForm() {
-          const form = document.getElementById('adminConfigForm');
-          const c = state.config;
-          form.elements.brandName.value = c.brandName || '';
-          form.elements.tagline.value = c.tagline || '';
-          form.elements.heroTitle.value = c.heroTitle || '';
-          form.elements.heroSubtitle.value = c.heroSubtitle || '';
-          form.elements.currencyCode.value = c.currencyCode || 'COP';
-          form.elements.quoteValidityDays.value = c.quoteValidityDays || 15;
-          form.elements.taxName.value = c.taxName || 'IVA';
-          form.elements.taxRate.value = c.taxRate ?? 0;
-          form.elements.discountLabel.value = c.discountLabel || 'Descuento';
-          form.elements.discountRate.value = c.discountRate ?? 0;
-          form.elements.trackStock.checked = c.trackStock !== false;
-          form.elements.whatsapp.value = c.whatsapp || '';
-          form.elements.email.value = c.email || '';
-          form.elements.schedule.value = c.schedule || '';
-          form.elements.coverage.value = c.coverage || '';
-          form.elements.terms.value = c.terms || '';
+        /* ---------- Admin Packages ---------- */
+        function renderAdminPackages() {
+          const wrap = document.getElementById('adminPackagesList');
+          wrap.textContent = '';
+          if (!state.adminPackages.length) { wrap.appendChild(el('div', { class: 'empty-state', text: 'Aún no has creado combos promocionales.' })); return; }
+          state.adminPackages.forEach((pkg) => {
+            const desc = (pkg.items || []).map((it) => {
+              const s = state.adminServices.find((x) => x.id === it.serviceId);
+              return s ? `${s.name} (${it.qty} ${s.unit})` : `${it.serviceId} (${it.qty})`;
+            }).join(' + ');
+            wrap.appendChild(el('article', { class: 'quote-admin-card' }, [
+              el('div', { class: 'quote-admin-top' }, [
+                el('div', {}, [
+                  el('strong', { text: `${pkg.name} ` }),
+                  el('span', { class: 'badge badge-warn', text: `-${pkg.discountPercent}%` }),
+                  el('span', { class: `badge ${pkg.active ? 'badge-ok' : 'badge-out'}`, style: 'margin-left:0.35rem;', text: pkg.active ? 'Activo' : 'Oculto' }),
+                  el('div', { class: 'muted small', style: 'margin-top:0.25rem;', text: pkg.description || desc })
+                ]),
+                el('div', { style: 'display:flex; gap:0.35rem;' }, [
+                  el('button', { type: 'button', class: 'btn btn-ghost btn-sm', text: 'Editar', onclick: () => openPackageModal(pkg) }),
+                  el('button', { type: 'button', class: 'btn btn-danger btn-sm', text: 'Eliminar', onclick: () => handleDeletePackage(pkg) })
+                ])
+              ]),
+              el('div', { class: 'small muted', text: `Incluye: ${desc}` })
+            ]));
+          });
+        }
 
+        function renderPkgItemsEditor() {
+          const wrap = document.getElementById('pkgItemsList');
+          wrap.textContent = '';
+          if (!state.editPkgItems.length) { wrap.appendChild(el('p', { class: 'muted small', text: 'Añade al menos un servicio al combo.' })); return; }
+          state.editPkgItems.forEach((it, idx) => {
+            const sel = el('select', {}, state.adminServices.map((s) => el('option', { value: s.id, text: `${s.name} (${s.unit})`, selected: s.id === it.serviceId })));
+            const q = el('input', { type: 'number', min: '0.001', step: '0.001', value: it.qty });
+            sel.addEventListener('change', () => { it.serviceId = sel.value; });
+            q.addEventListener('change', () => { it.qty = Number(q.value) || 1; });
+            wrap.appendChild(el('div', { class: 'list-row' }, [sel, q, el('button', { type: 'button', class: 'btn btn-danger btn-sm', text: '×', onclick: () => { state.editPkgItems.splice(idx, 1); renderPkgItemsEditor(); } })]));
+          });
+        }
+
+        function openPackageModal(pkg = null) {
+          if (!state.adminServices.length) { showToast('Primero crea al menos un servicio.', 'err'); return; }
+          const form = document.getElementById('packageForm');
+          document.getElementById('packageModalTitle').textContent = pkg ? 'Editar combo' : 'Nuevo combo';
+          form.elements.id.value = pkg ? pkg.id : '';
+          form.elements.name.value = pkg ? pkg.name : '';
+          form.elements.description.value = pkg ? pkg.description || '' : '';
+          form.elements.discountPercent.value = pkg ? pkg.discountPercent : 5;
+          form.elements.active.checked = pkg ? pkg.active !== false : true;
+          state.editPkgItems = pkg && Array.isArray(pkg.items) ? clone(pkg.items) : [{ serviceId: state.adminServices[0].id, qty: state.adminServices[0].minQty || 1 }];
+          renderPkgItemsEditor();
+          document.getElementById('packageModal').classList.remove('hidden');
+        }
+
+        async function handleSavePackage(e) {
+          e.preventDefault();
+          const form = e.target;
+          const payload = {
+            id: form.elements.id.value.trim(),
+            name: form.elements.name.value.trim(),
+            description: form.elements.description.value.trim(),
+            discountPercent: Number(form.elements.discountPercent.value) || 0,
+            items: state.editPkgItems.filter((it) => it.serviceId && it.qty > 0),
+            active: form.elements.active.checked
+          };
+          try {
+            if (IS_GAS) {
+              const res = await gasCall('adminSavePackage', state.adminToken, payload);
+              state.adminPackages = res.packages; syncLocalPublic(); showToast(res.message, 'ok');
+            } else {
+              if (!payload.id) payload.id = 'PKG-' + Math.random().toString(36).slice(2, 7).toUpperCase();
+              const idx = state.adminPackages.findIndex((p) => p.id === payload.id);
+              if (idx >= 0) state.adminPackages[idx] = payload; else state.adminPackages.push(payload);
+              localSave(LOCAL_KEYS.packages, state.adminPackages); syncLocalPublic();
+              showToast(idx >= 0 ? 'Combo actualizado.' : 'Combo creado.', 'ok');
+            }
+            document.getElementById('packageModal').classList.add('hidden');
+            renderAdminPackages();
+          } catch (err) { showToast(err.message, 'err'); }
+        }
+
+        async function handleDeletePackage(pkg) {
+          if (!confirm(`¿Eliminar el combo "${pkg.name}"?`)) return;
+          try {
+            if (IS_GAS) {
+              const res = await gasCall('adminDeletePackage', state.adminToken, pkg.id);
+              state.adminPackages = res.packages; syncLocalPublic(); showToast(res.message, 'ok');
+            } else {
+              state.adminPackages = state.adminPackages.filter((p) => p.id !== pkg.id);
+              localSave(LOCAL_KEYS.packages, state.adminPackages); syncLocalPublic(); showToast('Combo eliminado.', 'ok');
+            }
+            if (state.appliedPackageId === pkg.id) state.appliedPackageId = null;
+            renderAdminPackages();
+          } catch (err) { showToast(err.message, 'err'); }
+        }
+
+        /* ---------- Admin Config ---------- */
+        function populateAdminConfigForm() {
+          const f = document.getElementById('adminConfigForm');
+          const c = state.config;
+          f.elements.brandName.value = c.brandName || '';
+          f.elements.tagline.value = c.tagline || '';
+          f.elements.heroTitle.value = c.heroTitle || '';
+          f.elements.heroSubtitle.value = c.heroSubtitle || '';
+          f.elements.currencyCode.value = c.currencyCode || 'COP';
+          f.elements.quoteValidityDays.value = c.quoteValidityDays || 15;
+          f.elements.taxName.value = c.taxName || 'IVA';
+          f.elements.taxRate.value = c.taxRate ?? 0;
+          f.elements.discountLabel.value = c.discountLabel || 'Descuento';
+          f.elements.discountRate.value = c.discountRate ?? 0;
+          f.elements.trackStock.checked = c.trackStock !== false;
+          f.elements.autoDeductStockOnApprove.checked = c.autoDeductStockOnApprove !== false;
+          f.elements.whatsapp.value = c.whatsapp || '';
+          f.elements.email.value = c.email || '';
+          f.elements.schedule.value = c.schedule || '';
+          f.elements.coverage.value = c.coverage || '';
+          f.elements.terms.value = c.terms || '';
           state.editUnits = clone(c.units || DEFAULT_LOCAL_CONFIG.units);
           state.editProjectTypes = clone(c.projectTypes || DEFAULT_LOCAL_CONFIG.projectTypes);
           renderTagList('unitsTagList', state.editUnits);
           renderTagList('projectTypesTagList', state.editProjectTypes);
         }
 
-        function renderTagList(containerId, list) {
-          const wrap = document.getElementById(containerId);
-          wrap.textContent = '';
-          list.forEach((item, idx) => {
-            wrap.appendChild(
-              el('span', { class: 'tag-chip' }, [
-                el('span', { text: item }),
-                el('button', {
-                  type: 'button',
-                  class: 'icon-x',
-                  text: '×',
-                  'aria-label': `Quitar ${item}`,
-                  onclick: () => {
-                    if (list.length <= 1) {
-                      showToast('Debe existir al menos un elemento.', 'err');
-                      return;
-                    }
-                    list.splice(idx, 1);
-                    renderTagList(containerId, list);
-                  }
-                })
-              ])
-            );
-          });
+        function renderTagList(id, list) {
+          const wrap = document.getElementById(id); wrap.textContent = '';
+          list.forEach((item, idx) => wrap.appendChild(el('span', { class: 'tag-chip' }, [
+            el('span', { text: item }),
+            el('button', { type: 'button', class: 'icon-x', text: '×', onclick: () => { if (list.length <= 1) { showToast('Debe quedar al menos un valor.', 'err'); return; } list.splice(idx, 1); renderTagList(id, list); } })
+          ])));
         }
 
         async function handleSaveConfig(e) {
           e.preventDefault();
-          const form = e.target;
-          const currencyCode = form.elements.currencyCode.value;
+          const f = e.target;
+          const currencyCode = f.elements.currencyCode.value;
           const cfg = {
-            brandName: form.elements.brandName.value.trim(),
-            tagline: form.elements.tagline.value.trim(),
-            heroTitle: form.elements.heroTitle.value.trim(),
-            heroSubtitle: form.elements.heroSubtitle.value.trim(),
-            currencyCode,
-            locale: CURRENCY_LOCALES[currencyCode] || 'es-CO',
-            quoteValidityDays: Number(form.elements.quoteValidityDays.value) || 15,
-            taxName: form.elements.taxName.value.trim() || 'IVA',
-            taxRate: Number(form.elements.taxRate.value) || 0,
-            discountLabel: form.elements.discountLabel.value.trim() || 'Descuento',
-            discountRate: Number(form.elements.discountRate.value) || 0,
-            trackStock: form.elements.trackStock.checked,
-            units: state.editUnits.slice(),
-            projectTypes: state.editProjectTypes.slice(),
-            whatsapp: form.elements.whatsapp.value.replace(/\D/g, ''),
-            email: form.elements.email.value.trim(),
-            schedule: form.elements.schedule.value.trim(),
-            coverage: form.elements.coverage.value.trim(),
-            terms: form.elements.terms.value.trim()
+            brandName: f.elements.brandName.value.trim(), tagline: f.elements.tagline.value.trim(),
+            heroTitle: f.elements.heroTitle.value.trim(), heroSubtitle: f.elements.heroSubtitle.value.trim(),
+            currencyCode, locale: CURRENCY_LOCALES[currencyCode] || 'es-CO',
+            quoteValidityDays: Number(f.elements.quoteValidityDays.value) || 15,
+            taxName: f.elements.taxName.value.trim() || 'IVA', taxRate: Number(f.elements.taxRate.value) || 0,
+            discountLabel: f.elements.discountLabel.value.trim() || 'Descuento', discountRate: Number(f.elements.discountRate.value) || 0,
+            trackStock: f.elements.trackStock.checked,
+            autoDeductStockOnApprove: f.elements.autoDeductStockOnApprove.checked,
+            units: state.editUnits.slice(), projectTypes: state.editProjectTypes.slice(),
+            whatsapp: f.elements.whatsapp.value.replace(/\D/g, ''), email: f.elements.email.value.trim(),
+            schedule: f.elements.schedule.value.trim(), coverage: f.elements.coverage.value.trim(), terms: f.elements.terms.value.trim()
           };
-
-          const btn = document.getElementById('saveConfigBtn');
-          btn.disabled = true;
           try {
-            if (IS_GAS) {
-              const res = await gasCall('adminSaveConfig', state.adminToken, cfg);
-              state.config = res.config;
-              showToast(res.message, 'ok');
-            } else {
-              state.config = cfg;
-              localSave(LOCAL_KEYS.config, cfg);
-              showToast('Configuración guardada en navegador.', 'ok');
-            }
-            renderAllPublic();
-            renderAdminServicesTable();
-          } catch (err) {
-            showToast(err.message, 'err');
-          } finally {
-            btn.disabled = false;
-          }
+            if (IS_GAS) { const res = await gasCall('adminSaveConfig', state.adminToken, cfg); state.config = res.config; showToast(res.message, 'ok'); }
+            else { state.config = cfg; localSave(LOCAL_KEYS.config, cfg); showToast('Configuración guardada.', 'ok'); }
+            renderAllPublic(); renderAdminServicesTable(); renderAdminKpis();
+          } catch (err) { showToast(err.message, 'err'); }
         }
 
+        /* ---------- Admin Quotes (with auto stock deduct/restore) ---------- */
         function renderAdminQuotes() {
           const wrap = document.getElementById('adminQuotesList');
           wrap.textContent = '';
-
-          if (IS_GAS && !state.hasSheet) {
-            wrap.appendChild(
-              el('div', {
-                class: 'empty-state',
-                text: 'Configura la propiedad APP_SHEET_ID en Google Apps Script para almacenar y gestionar el historial de cotizaciones.'
-              })
-            );
-            return;
-          }
-
-          if (!state.recentQuotes.length) {
-            wrap.appendChild(el('div', { class: 'empty-state', text: 'Aún no hay cotizaciones registradas.' }));
-            return;
-          }
+          if (IS_GAS && !state.hasSheet) { wrap.appendChild(el('div', { class: 'empty-state', text: 'Configura APP_SHEET_ID en Google Apps Script para guardar el historial y descontar stock automáticamente.' })); return; }
+          if (!state.recentQuotes.length) { wrap.appendChild(el('div', { class: 'empty-state', text: 'Aún no hay cotizaciones registradas.' })); return; }
 
           state.recentQuotes.forEach((q) => {
-            const statusSelect = el(
-              'select',
-              { style: 'width:auto; min-width:140px;', 'aria-label': `Estado de ${q.quoteId}` },
-              QUOTE_STATUSES.map((st) => el('option', { value: st, text: st, selected: q.status === st }))
-            );
-            statusSelect.addEventListener('change', async () => {
+            const sel = el('select', { style: 'width:auto; min-width:138px;' }, QUOTE_STATUSES.map((st) => el('option', { value: st, text: st, selected: q.status === st })));
+            sel.addEventListener('change', async () => {
+              const nextStatus = sel.value;
               try {
                 if (IS_GAS) {
-                  await gasCall('adminUpdateQuoteStatus', state.adminToken, q.quoteId, statusSelect.value);
+                  const res = await gasCall('adminUpdateQuoteStatus', state.adminToken, q.quoteId, nextStatus);
+                  q.status = res.status; q.stockDeducted = res.stockDeducted;
+                  if (res.services) { state.adminServices = res.services; syncLocalPublic(); }
+                  showToast(res.message, 'ok');
                 } else {
-                  const list = localLoad(LOCAL_KEYS.quotes, []);
-                  const target = list.find((item) => item.quoteId === q.quoteId);
-                  if (target) target.status = statusSelect.value;
-                  localSave(LOCAL_KEYS.quotes, list);
-                  state.recentQuotes = list;
+                  const wasDed = Boolean(q.stockDeducted);
+                  let nextDed = wasDed;
+                  let msg = 'Estado actualizado.';
+                  if (state.config.autoDeductStockOnApprove && nextStatus === 'Aprobada' && !wasDed) {
+                    for (const it of (q.items || [])) {
+                      const s = state.adminServices.find((x) => x.id === it.id);
+                      if (s && s.stock !== null && state.config.trackStock && it.qty > s.stock) throw new Error(`Stock insuficiente para "${s.name}".`);
+                    }
+                    (q.items || []).forEach((it) => { const s = state.adminServices.find((x) => x.id === it.id); if (s && s.stock !== null) s.stock = round(Math.max(0, s.stock - it.qty), 3); });
+                    nextDed = true; msg += ' Stock descontado automáticamente.';
+                  } else if (nextStatus !== 'Aprobada' && wasDed) {
+                    (q.items || []).forEach((it) => { const s = state.adminServices.find((x) => x.id === it.id); if (s && s.stock !== null) s.stock = round(s.stock + it.qty, 3); });
+                    nextDed = false; msg += ' Stock restaurado automáticamente.';
+                  }
+                  q.status = nextStatus; q.stockDeducted = nextDed;
+                  localSave(LOCAL_KEYS.services, state.adminServices);
+                  localSave(LOCAL_KEYS.quotes, state.recentQuotes);
+                  syncLocalPublic();
+                  showToast(msg, 'ok');
                 }
-                q.status = statusSelect.value;
-                showToast(`Estado de ${q.quoteId} actualizado`, 'ok');
-              } catch (err) {
-                showToast(err.message, 'err');
-              }
+                renderAdminServicesTable(); renderAdminQuotes(); renderAdminKpis();
+              } catch (err) { sel.value = q.status; showToast(err.message, 'err'); }
             });
 
-            wrap.appendChild(
-              el('article', { class: 'quote-admin-card' }, [
-                el('div', { class: 'quote-admin-top' }, [
-                  el('div', {}, [
-                    el('strong', { text: `${q.quoteId} — ${q.customer.nombre}` }),
-                    el('div', {
-                      class: 'muted small',
-                      text: `${new Date(q.createdAt).toLocaleString(state.config.locale || 'es-CO')} · ${q.customer.espacio || ''} · ${q.customer.telefono || ''} · ${q.customer.correo || ''}`
-                    })
-                  ]),
-                  el('div', { style: 'display:flex; gap:0.5rem; align-items:center; flex-wrap:wrap;' }, [
-                    el('strong', { class: 'mono', text: formatMoney(q.totals.total) }),
-                    statusSelect
-                  ])
+            const cliPhone = String((q.customer && q.customer.telefono) || '').replace(/\D/g, '');
+            wrap.appendChild(el('article', { class: 'quote-admin-card' }, [
+              el('div', { class: 'quote-admin-top' }, [
+                el('div', {}, [
+                  el('strong', { text: `${q.quoteId} — ${q.customer.nombre} ` }),
+                  q.stockDeducted ? el('span', { class: 'badge badge-ok', text: 'Stock descontado' }) : null,
+                  el('div', { class: 'muted small', text: `${new Date(q.createdAt).toLocaleString(state.config.locale || 'es-CO')} · ${q.customer.espacio || ''} · ${q.customer.telefono || ''} · ${q.customer.correo || ''}` })
                 ]),
-                el('div', { class: 'small muted', text: (q.items || []).map((i) => `${i.name} (${i.qty} ${i.unit})`).join(' · ') }),
-                q.customer.notas ? el('div', { class: 'small', text: `Notas: ${q.customer.notas}` }) : null
-              ])
-            );
+                el('div', { style: 'display:flex; gap:0.45rem; align-items:center; flex-wrap:wrap;' }, [
+                  el('strong', { class: 'mono', text: formatMoney(q.totals.total) }),
+                  sel,
+                  cliPhone ? el('a', { class: 'btn btn-secondary btn-sm', href: `https://wa.me/${cliPhone}?text=${encodeURIComponent(`Hola ${q.customer.nombre}, te escribimos de ${state.config.brandName} respecto a tu cotización ${q.quoteId} por ${formatMoney(q.totals.total)}.`)}`, target: '_blank', rel: 'noopener noreferrer', text: 'WhatsApp' }) : null
+                ])
+              ]),
+              el('div', { class: 'small muted', text: (q.items || []).map((i) => `${i.name} (${i.qty} ${i.unit})`).join(' · ') }),
+              q.customer.notas ? el('div', { class: 'small', text: `Notas: ${q.customer.notas}` }) : null
+            ]));
           });
         }
 
+        /* ---------- Backup ---------- */
         function handleExportJson() {
-          const data = {
-            exportedAt: new Date().toISOString(),
-            config: state.config,
-            services: state.adminServices
-          };
-          const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
-          const url = URL.createObjectURL(blob);
-          const a = document.createElement('a');
-          a.href = url;
-          a.download = `cotizador-respaldo-${new Date().toISOString().slice(0, 10)}.json`;
-          a.click();
-          URL.revokeObjectURL(url);
-          showToast('Respaldo JSON descargado', 'ok');
+          const data = { exportedAt: new Date().toISOString(), config: state.config, services: state.adminServices, packages: state.adminPackages };
+          const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
+          const a = el('a', { href: url, download: `cotizador-respaldo-${new Date().toISOString().slice(0, 10)}.json` });
+          a.click(); URL.revokeObjectURL(url); showToast('Respaldo JSON descargado', 'ok');
         }
-
         async function handleImportJson(e) {
-          const file = e.target.files[0];
-          if (!file) return;
+          const file = e.target.files[0]; if (!file) return;
           try {
-            const parsed = JSON.parse(await file.text());
-            if (IS_GAS) {
-              const res = await gasCall('adminImportData', state.adminToken, parsed);
-              applyAdminPayload(res.data);
-              showToast(res.message, 'ok');
-            } else {
-              if (parsed.config) {
-                state.config = Object.assign({}, DEFAULT_LOCAL_CONFIG, parsed.config);
-                localSave(LOCAL_KEYS.config, state.config);
-              }
-              if (Array.isArray(parsed.services)) {
-                state.adminServices = parsed.services;
-                localSave(LOCAL_KEYS.services, state.adminServices);
-                state.publicServices = state.adminServices.filter((s) => s.active);
-              }
-              showToast('Datos importados en modo local.', 'ok');
+            const p = JSON.parse(await file.text());
+            if (IS_GAS) { const res = await gasCall('adminImportData', state.adminToken, p); applyAdminPayload(res.data); showToast(res.message, 'ok'); }
+            else {
+              if (p.config) { state.config = Object.assign({}, DEFAULT_LOCAL_CONFIG, p.config); localSave(LOCAL_KEYS.config, state.config); }
+              if (Array.isArray(p.services)) { state.adminServices = p.services; localSave(LOCAL_KEYS.services, state.adminServices); }
+              if (Array.isArray(p.packages)) { state.adminPackages = p.packages; localSave(LOCAL_KEYS.packages, state.adminPackages); }
+              syncLocalPublic(); showToast('Datos importados.', 'ok');
             }
-            renderAdminAll();
-            renderAllPublic();
-          } catch (err) {
-            showToast(`Error al importar: ${err.message}`, 'err');
-          } finally {
-            e.target.value = '';
-          }
+            renderAdminAll(); renderAllPublic();
+          } catch (err) { showToast(`Error al importar: ${err.message}`, 'err'); } finally { e.target.value = ''; }
         }
-
         async function handleResetCatalog() {
-          if (!confirm('¿Restaurar el catálogo de ejemplo? Esto reemplazará los servicios actuales.')) return;
+          if (!confirm('¿Restaurar servicios y combos de ejemplo?')) return;
           try {
-            if (IS_GAS) {
-              const res = await gasCall('adminResetCatalog', state.adminToken);
-              state.adminServices = res.services;
-              state.publicServices = state.adminServices.filter((s) => s.active);
-              showToast(res.message, 'ok');
-            } else {
-              state.adminServices = clone(DEFAULT_LOCAL_SERVICES);
-              localSave(LOCAL_KEYS.services, state.adminServices);
-              state.publicServices = state.adminServices.filter((s) => s.active);
-              showToast('Catálogo de ejemplo restaurado.', 'ok');
-            }
-            renderAdminServicesTable();
-            renderAllPublic();
-          } catch (err) {
-            showToast(err.message, 'err');
-          }
+            if (IS_GAS) { const res = await gasCall('adminResetCatalog', state.adminToken); state.adminServices = res.services; state.adminPackages = res.packages; syncLocalPublic(); showToast(res.message, 'ok'); }
+            else { state.adminServices = clone(DEFAULT_LOCAL_SERVICES); state.adminPackages = clone(DEFAULT_LOCAL_PACKAGES); localSave(LOCAL_KEYS.services, state.adminServices); localSave(LOCAL_KEYS.packages, state.adminPackages); syncLocalPublic(); showToast('Catálogo restaurado.', 'ok'); }
+            renderAdminAll(); renderAllPublic();
+          } catch (err) { showToast(err.message, 'err'); }
         }
 
-        /* ---------- Event Binding ---------- */
+        /* ---------- Events ---------- */
         function bindStaticEvents() {
           document.getElementById('navClientBtn').addEventListener('click', () => switchMode('client'));
           document.getElementById('navAdminBtn').addEventListener('click', () => switchMode('admin'));
           document.getElementById('backToClientBtn').addEventListener('click', () => switchMode('client'));
-
-          document.getElementById('catalogSearch').addEventListener('input', (e) => {
-            state.searchQuery = e.target.value;
-            renderServiceGrid();
-          });
-          document.getElementById('adminServiceSearch').addEventListener('input', (e) => {
-            state.adminSearch = e.target.value;
-            renderAdminServicesTable();
-          });
-
-          document.getElementById('clearCartBtn').addEventListener('click', () => {
-            state.cart = {};
-            state.lastQuote = null;
-            document.getElementById('confirmBox').classList.add('hidden');
-            renderServiceGrid();
-            renderCart();
-          });
-
+          document.getElementById('catalogSearch').addEventListener('input', (e) => { state.searchQuery = e.target.value; renderServiceGrid(); });
+          document.getElementById('adminServiceSearch').addEventListener('input', (e) => { state.adminSearch = e.target.value; renderAdminServicesTable(); });
+          document.getElementById('clearCartBtn').addEventListener('click', () => { state.cart = {}; state.appliedPackageId = null; state.lastQuote = null; document.getElementById('confirmBox').classList.add('hidden'); renderCombos(); renderServiceGrid(); renderCart(); });
           document.getElementById('quoteForm').addEventListener('submit', handleQuoteSubmit);
           document.getElementById('whatsappQuoteBtn').addEventListener('click', () => openWhatsApp(state.lastQuote));
           document.getElementById('printQuoteBtn').addEventListener('click', () => prepareAndPrint(state.lastQuote));
 
-          document.getElementById('adminLoginForm').addEventListener('submit', handleAdminLogin);
-          document.getElementById('adminLogoutBtn').addEventListener('click', handleAdminLogout);
-
-          document.querySelectorAll('.tab-btn').forEach((btn) => {
-            btn.addEventListener('click', () => switchAdminTab(btn.dataset.tab));
+          document.getElementById('adminLoginForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const status = document.getElementById('adminLoginStatus'); status.textContent = '';
+            try {
+              const res = await gasCall('adminLogin', document.getElementById('adminPinInput').value);
+              state.adminToken = res.token; sessionStorage.setItem('adm_token', res.token);
+              document.getElementById('adminPinInput').value = '';
+              applyAdminPayload(res.data);
+              document.getElementById('adminLoginSection').classList.add('hidden');
+              document.getElementById('adminDashboard').classList.remove('hidden');
+              renderAdminAll(); showToast('Sesión iniciada', 'ok');
+            } catch (err) { status.textContent = err.message; }
           });
+          document.getElementById('adminLogoutBtn').addEventListener('click', async () => {
+            if (IS_GAS && state.adminToken) { try { await gasCall('adminLogout', state.adminToken); } catch (_e) {} }
+            state.adminToken = ''; sessionStorage.removeItem('adm_token'); switchMode('client'); showToast('Sesión cerrada', 'ok');
+          });
+          document.querySelectorAll('.tab-btn').forEach((b) => b.addEventListener('click', () => switchAdminTab(b.dataset.tab)));
 
           document.getElementById('newServiceBtn').addEventListener('click', () => openServiceModal(null));
-          document.getElementById('closeServiceModalBtn').addEventListener('click', closeServiceModal);
-          document.getElementById('cancelServiceModalBtn').addEventListener('click', closeServiceModal);
-          document.getElementById('serviceModal').addEventListener('click', (e) => {
-            if (e.target.id === 'serviceModal') closeServiceModal();
-          });
+          document.getElementById('closeServiceModalBtn').addEventListener('click', () => document.getElementById('serviceModal').classList.add('hidden'));
+          document.getElementById('cancelServiceModalBtn').addEventListener('click', () => document.getElementById('serviceModal').classList.add('hidden'));
+          document.getElementById('addTierBtn').addEventListener('click', () => { state.editTiers.push({ minQty: 10, discountPercent: 5 }); renderServiceTiersEditor(); });
           document.getElementById('serviceForm').addEventListener('submit', handleSaveService);
 
+          document.getElementById('newPackageBtn').addEventListener('click', () => openPackageModal(null));
+          document.getElementById('closePackageModalBtn').addEventListener('click', () => document.getElementById('packageModal').classList.add('hidden'));
+          document.getElementById('cancelPackageModalBtn').addEventListener('click', () => document.getElementById('packageModal').classList.add('hidden'));
+          document.getElementById('addPkgItemBtn').addEventListener('click', () => { if (!state.adminServices.length) return; state.editPkgItems.push({ serviceId: state.adminServices[0].id, qty: 1 }); renderPkgItemsEditor(); });
+          document.getElementById('packageForm').addEventListener('submit', handleSavePackage);
+
           document.getElementById('adminConfigForm').addEventListener('submit', handleSaveConfig);
-
           document.getElementById('addUnitBtn').addEventListener('click', () => {
-            const input = document.getElementById('newUnitInput');
-            const val = input.value.trim();
-            if (!val) return;
-            if (!state.editUnits.some((u) => u.toLowerCase() === val.toLowerCase())) {
-              state.editUnits.push(val);
-              renderTagList('unitsTagList', state.editUnits);
-            }
-            input.value = '';
+            const inp = document.getElementById('newUnitInput'); const v = inp.value.trim();
+            if (v && !state.editUnits.some((u) => u.toLowerCase() === v.toLowerCase())) { state.editUnits.push(v); renderTagList('unitsTagList', state.editUnits); }
+            inp.value = '';
           });
-
           document.getElementById('addProjectTypeBtn').addEventListener('click', () => {
-            const input = document.getElementById('newProjectTypeInput');
-            const val = input.value.trim();
-            if (!val) return;
-            if (!state.editProjectTypes.some((u) => u.toLowerCase() === val.toLowerCase())) {
-              state.editProjectTypes.push(val);
-              renderTagList('projectTypesTagList', state.editProjectTypes);
-            }
-            input.value = '';
+            const inp = document.getElementById('newProjectTypeInput'); const v = inp.value.trim();
+            if (v && !state.editProjectTypes.some((u) => u.toLowerCase() === v.toLowerCase())) { state.editProjectTypes.push(v); renderTagList('projectTypesTagList', state.editProjectTypes); }
+            inp.value = '';
           });
-
           document.getElementById('refreshQuotesBtn').addEventListener('click', async () => {
-            if (IS_GAS) {
-              try {
-                const res = await gasCall('adminGetData', state.adminToken);
-                applyAdminPayload(res.data);
-                renderAdminQuotes();
-                showToast('Historial actualizado', 'ok');
-              } catch (err) {
-                showToast(err.message, 'err');
-              }
-            } else {
-              state.recentQuotes = localLoad(LOCAL_KEYS.quotes, []);
-              renderAdminQuotes();
-              showToast('Historial actualizado', 'ok');
-            }
+            if (IS_GAS) { try { const res = await gasCall('adminGetData', state.adminToken); applyAdminPayload(res.data); renderAdminAll(); showToast('Actualizado', 'ok'); } catch (err) { showToast(err.message, 'err'); } }
+            else { state.recentQuotes = localLoad(LOCAL_KEYS.quotes, []); renderAdminQuotes(); renderAdminKpis(); showToast('Actualizado', 'ok'); }
           });
-
           document.getElementById('exportJsonBtn').addEventListener('click', handleExportJson);
           document.getElementById('importJsonInput').addEventListener('change', handleImportJson);
           document.getElementById('resetCatalogBtn').addEventListener('click', handleResetCatalog);

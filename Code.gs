@@ -1,25 +1,32 @@
 /**
  * ============================================================================
- * Cotizador Estándar Parametrizable — Backend Google Apps Script (V8)
+ * Cotizador Estándar Parametrizable v2 — Backend Google Apps Script (V8)
  * ============================================================================
+ * Incluye:
+ * - Catálogo parametrizable de servicios (precios, unidades, mínimos, pasos, stock)
+ * - Descuentos automáticos por volumen (bulkTiers) por servicio
+ * - Paquetes / combos promocionales con descuento especial
+ * - Descuento automático de stock al aprobar cotizaciones (y reversión al cancelar)
+ * - Recálculo autoritativo en el servidor + anti-spam + sanitización anti-fórmulas
  *
  * Propiedades del script (Configuración del proyecto → Propiedades del script):
  * - ADMIN_PIN (Requerida para el panel Admin): Clave del dueño/administrador.
  * - APP_SHEET_ID (Opcional; también acepta QUOTE_SHEET_ID): ID de Google Sheets
- *   donde se crean/gestionan automáticamente las pestañas Config, Servicios y Cotizaciones.
- *   Si no se configura, Config y Servicios se guardan en PropertiesService.
+ *   donde se crean/gestionan pestañas Config, Servicios, Paquetes y Cotizaciones.
  * - NOTIFICATION_EMAIL (Opcional): Correo que recibirá cada nueva cotización.
  */
 
 const SHEET_TABS = {
   config: 'Config',
   services: 'Servicios',
+  packages: 'Paquetes',
   quotes: 'Cotizaciones'
 };
 
 const PROPS_KEYS = {
   config: 'APP_CONFIG_JSON',
   services: 'APP_SERVICES_JSON',
+  packages: 'APP_PACKAGES_JSON',
   adminPin: 'ADMIN_PIN',
   sheetId: 'APP_SHEET_ID',
   legacySheetId: 'QUOTE_SHEET_ID',
@@ -46,12 +53,12 @@ const DEFAULT_CONFIG = {
   brandName: 'NovaObra Studio',
   tagline: 'Cotizador automático de servicios',
   heroTitle: 'Cotiza tu proyecto al instante',
-  heroSubtitle: 'Selecciona los servicios que necesitas, define las cantidades según tu sistema de medidas y recibe un estimado inmediato.',
+  heroSubtitle: 'Selecciona servicios o combos promocionales, ajusta las cantidades según tu sistema de medidas y recibe descuentos por volumen automáticamente.',
   currencyCode: 'COP',
   locale: 'es-CO',
   taxName: 'IVA',
   taxRate: 19,
-  discountLabel: 'Descuento promocional',
+  discountLabel: 'Descuento general',
   discountRate: 0,
   quoteValidityDays: 15,
   whatsapp: '573001234567',
@@ -61,7 +68,8 @@ const DEFAULT_CONFIG = {
   terms: 'Los precios son estimados según las cantidades ingresadas y están sujetos a verificación técnica final.',
   projectTypes: ['Domicilio', 'Oficina', 'Local comercial'],
   units: ['m²', 'm lineal', 'unidad', 'punto', 'global', 'hora', 'día'],
-  trackStock: true
+  trackStock: true,
+  autoDeductStockOnApprove: true
 };
 
 const DEFAULT_SERVICES = [
@@ -75,6 +83,10 @@ const DEFAULT_SERVICES = [
     minQty: 1,
     stepQty: 0.5,
     stock: 250,
+    bulkTiers: [
+      { minQty: 30, discountPercent: 5 },
+      { minQty: 60, discountPercent: 10 }
+    ],
     active: true
   },
   {
@@ -87,6 +99,9 @@ const DEFAULT_SERVICES = [
     minQty: 1,
     stepQty: 0.5,
     stock: 180,
+    bulkTiers: [
+      { minQty: 20, discountPercent: 7 }
+    ],
     active: true
   },
   {
@@ -99,6 +114,10 @@ const DEFAULT_SERVICES = [
     minQty: 5,
     stepQty: 1,
     stock: 500,
+    bulkTiers: [
+      { minQty: 50, discountPercent: 8 },
+      { minQty: 100, discountPercent: 15 }
+    ],
     active: true
   },
   {
@@ -111,6 +130,9 @@ const DEFAULT_SERVICES = [
     minQty: 2,
     stepQty: 0.5,
     stock: 120,
+    bulkTiers: [
+      { minQty: 15, discountPercent: 6 }
+    ],
     active: true
   },
   {
@@ -123,6 +145,9 @@ const DEFAULT_SERVICES = [
     minQty: 1,
     stepQty: 1,
     stock: 60,
+    bulkTiers: [
+      { minQty: 8, discountPercent: 10 }
+    ],
     active: true
   },
   {
@@ -135,6 +160,33 @@ const DEFAULT_SERVICES = [
     minQty: 1,
     stepQty: 1,
     stock: null,
+    bulkTiers: [],
+    active: true
+  }
+];
+
+const DEFAULT_PACKAGES = [
+  {
+    id: 'PKG-001',
+    name: 'Combo Sala Moderna',
+    description: 'Cielorraso en drywall (25 m²) + cenefa luz indirecta (12 m lineales) + 4 puntos LED.',
+    discountPercent: 8,
+    items: [
+      { serviceId: 'SRV-001', qty: 25 },
+      { serviceId: 'SRV-004', qty: 12 },
+      { serviceId: 'SRV-005', qty: 4 }
+    ],
+    active: true
+  },
+  {
+    id: 'PKG-002',
+    name: 'Pack Renovación Express',
+    description: 'Estuco y pintura (60 m²) + visita técnica incluida para renovación rápida.',
+    discountPercent: 10,
+    items: [
+      { serviceId: 'SRV-003', qty: 60 },
+      { serviceId: 'SRV-006', qty: 1 }
+    ],
     active: true
   }
 ];
@@ -155,12 +207,17 @@ function doGet() {
  */
 function getPublicState() {
   const config = loadConfig_();
-  const services = loadServices_().filter(function (s) {
-    return s.active === true;
+  const services = loadServices_().filter(function (s) { return s.active === true; });
+  const activeIds = {};
+  services.forEach(function (s) { activeIds[s.id] = true; });
+  const packages = loadPackages_().filter(function (p) {
+    if (!p.active || !p.items || p.items.length === 0) return false;
+    return p.items.every(function (it) { return activeIds[it.serviceId]; });
   });
   return {
     config: config,
     services: services,
+    packages: packages,
     mode: 'gas',
     storage: getStorageMode_(),
     adminConfigured: Boolean(getConfiguredAdminPin_())
@@ -168,7 +225,9 @@ function getPublicState() {
 }
 
 /**
- * Recibe y recalcula una cotización completamente en el servidor a partir del catálogo vigente.
+ * Recibe y recalcula una cotización completamente en el servidor.
+ * Aplica descuentos por volumen (bulkTiers), descuento de paquete si fue aplicado,
+ * descuento general y tasa de impuesto (IVA).
  */
 function submitQuote(payload) {
   if (!payload || typeof payload !== 'object') {
@@ -184,9 +243,7 @@ function submitQuote(payload) {
   const catalog = loadServices_();
   const catalogMap = {};
   catalog.forEach(function (svc) {
-    if (svc.active) {
-      catalogMap[svc.id] = svc;
-    }
+    if (svc.active) catalogMap[svc.id] = svc;
   });
 
   const customerRaw = payload.customer || {};
@@ -221,7 +278,7 @@ function submitQuote(payload) {
     throw new Error('La cotización supera el máximo de 50 ítems por solicitud.');
   }
 
-  // Agrupar cantidades si un servicio llega repetido y validar contra el catálogo real.
+  // Agrupar cantidades y validar contra el catálogo real.
   const qtyById = {};
   rawItems.forEach(function (item) {
     if (!item || typeof item !== 'object') return;
@@ -232,7 +289,9 @@ function submitQuote(payload) {
   });
 
   const computedItems = [];
-  let subtotal = 0;
+  let grossSubtotal = 0;
+  let volumeDiscountTotal = 0;
+  let netSubtotal = 0;
 
   Object.keys(qtyById).forEach(function (id) {
     const svc = catalogMap[id];
@@ -246,8 +305,17 @@ function submitQuote(payload) {
     if (config.trackStock && svc.stock !== null && qty > svc.stock) {
       throw new Error('La cantidad solicitada de "' + svc.name + '" supera la disponibilidad actual (' + svc.stock + ' ' + svc.unit + ').');
     }
-    const lineTotal = roundNumber_(qty * svc.unitPrice, 2);
-    subtotal = roundNumber_(subtotal + lineTotal, 2);
+
+    const grossLine = roundNumber_(qty * svc.unitPrice, 2);
+    const tier = getAppliedBulkTier_(svc, qty);
+    const tierDiscountRate = tier ? tier.discountPercent : 0;
+    const tierDiscountAmount = roundNumber_(grossLine * (tierDiscountRate / 100), 2);
+    const lineTotal = roundNumber_(grossLine - tierDiscountAmount, 2);
+
+    grossSubtotal = roundNumber_(grossSubtotal + grossLine, 2);
+    volumeDiscountTotal = roundNumber_(volumeDiscountTotal + tierDiscountAmount, 2);
+    netSubtotal = roundNumber_(netSubtotal + lineTotal, 2);
+
     computedItems.push({
       id: svc.id,
       name: svc.name,
@@ -255,6 +323,9 @@ function submitQuote(payload) {
       unit: svc.unit,
       qty: qty,
       unitPrice: svc.unitPrice,
+      grossLine: grossLine,
+      bulkDiscountRate: tierDiscountRate,
+      bulkDiscountAmount: tierDiscountAmount,
       lineTotal: lineTotal
     });
   });
@@ -263,16 +334,35 @@ function submitQuote(payload) {
     throw new Error('Agrega al menos un servicio con cantidad válida.');
   }
 
+  // Verificar descuento de paquete (solo si el paquete existe, está activo y el carrito contiene todas las cantidades del combo).
+  let appliedPackage = null;
+  let packageDiscountAmount = 0;
+  const reqPkgId = sanitizeLine_(payload.appliedPackageId, 60);
+  if (reqPkgId) {
+    const pkgs = loadPackages_();
+    const pkg = pkgs.find(function (p) { return p.id === reqPkgId && p.active; });
+    if (pkg && pkg.discountPercent > 0 && pkg.items.length > 0) {
+      const qualifies = pkg.items.every(function (pi) {
+        return (qtyById[pi.serviceId] || 0) >= pi.qty;
+      });
+      if (qualifies) {
+        appliedPackage = { id: pkg.id, name: pkg.name, discountPercent: pkg.discountPercent };
+        packageDiscountAmount = roundNumber_(netSubtotal * (pkg.discountPercent / 100), 2);
+      }
+    }
+  }
+
   const cache = CacheService.getScriptCache();
   const rateKey = 'qrl_' + sha256Hex_(correo + '|' + phoneDigits).slice(0, 24);
   if (cache.get(rateKey)) {
     throw new Error('Ya recibimos una cotización reciente con tus datos. Espera un minuto antes de enviar otra.');
   }
 
+  const afterPackage = roundNumber_(Math.max(0, netSubtotal - packageDiscountAmount), 2);
   const discountRate = clampNumber_(config.discountRate, 0, 100);
   const taxRate = clampNumber_(config.taxRate, 0, 100);
-  const discountAmount = roundNumber_(subtotal * (discountRate / 100), 2);
-  const taxableBase = roundNumber_(Math.max(0, subtotal - discountAmount), 2);
+  const generalDiscountAmount = roundNumber_(afterPackage * (discountRate / 100), 2);
+  const taxableBase = roundNumber_(Math.max(0, afterPackage - generalDiscountAmount), 2);
   const taxAmount = roundNumber_(taxableBase * (taxRate / 100), 2);
   const total = roundNumber_(taxableBase + taxAmount, 2);
 
@@ -284,6 +374,7 @@ function submitQuote(payload) {
     quoteId: quoteId,
     createdAt: now.toISOString(),
     status: 'Nueva',
+    stockDeducted: false,
     customer: {
       nombre: nombre,
       telefono: telefono,
@@ -292,13 +383,19 @@ function submitQuote(payload) {
       notas: notas
     },
     items: computedItems,
+    appliedPackage: appliedPackage,
     totals: {
       currencyCode: config.currencyCode,
       locale: config.locale,
-      subtotal: subtotal,
+      grossSubtotal: grossSubtotal,
+      volumeDiscountTotal: volumeDiscountTotal,
+      subtotal: netSubtotal,
+      packageDiscountName: appliedPackage ? appliedPackage.name : null,
+      packageDiscountRate: appliedPackage ? appliedPackage.discountPercent : 0,
+      packageDiscountAmount: packageDiscountAmount,
       discountLabel: config.discountLabel,
       discountRate: discountRate,
-      discountAmount: discountAmount,
+      discountAmount: generalDiscountAmount,
       taxableBase: taxableBase,
       taxName: config.taxName,
       taxRate: taxRate,
@@ -336,7 +433,6 @@ function submitQuote(payload) {
 
   cache.put(rateKey, '1', QUOTE_RATE_LIMIT_SECONDS);
 
-  // Registro estructurado sin datos personales (PII).
   console.log(JSON.stringify({
     event: 'quote_created',
     quoteId: quoteId,
@@ -353,6 +449,7 @@ function submitQuote(payload) {
     quoteId: quoteId,
     createdAt: quoteRecord.createdAt,
     items: computedItems,
+    appliedPackage: appliedPackage,
     totals: quoteRecord.totals,
     validityDays: config.quoteValidityDays,
     terms: config.terms,
@@ -397,18 +494,13 @@ function adminLogin(pin) {
 
 function adminLogout(token) {
   const cleanToken = sanitizeLine_(token, 120);
-  if (cleanToken) {
-    CacheService.getScriptCache().remove('adm_' + cleanToken);
-  }
+  if (cleanToken) CacheService.getScriptCache().remove('adm_' + cleanToken);
   return { ok: true };
 }
 
 function adminGetData(token) {
   requireAdmin_(token);
-  return {
-    ok: true,
-    data: buildAdminPayload_()
-  };
+  return { ok: true, data: buildAdminPayload_() };
 }
 
 function adminSaveConfig(token, input) {
@@ -416,11 +508,7 @@ function adminSaveConfig(token, input) {
   return withLock_(function () {
     const clean = normalizeConfig_(input);
     saveConfig_(clean);
-    return {
-      ok: true,
-      config: clean,
-      message: 'Configuración guardada correctamente.'
-    };
+    return { ok: true, config: clean, message: 'Configuración guardada correctamente.' };
   });
 }
 
@@ -429,17 +517,9 @@ function adminSaveService(token, input) {
   return withLock_(function () {
     const services = loadServices_();
     const clean = normalizeService_(input);
-
-    const existingIdx = services.findIndex(function (s) {
-      return s.id === clean.id;
-    });
-
-    if (existingIdx >= 0) {
-      services[existingIdx] = clean;
-    } else {
-      services.push(clean);
-    }
-
+    const existingIdx = services.findIndex(function (s) { return s.id === clean.id; });
+    if (existingIdx >= 0) services[existingIdx] = clean;
+    else services.push(clean);
     saveServices_(services);
     return {
       ok: true,
@@ -455,31 +535,58 @@ function adminDeleteService(token, serviceId) {
   return withLock_(function () {
     const id = sanitizeLine_(serviceId, 60);
     const services = loadServices_();
-    const next = services.filter(function (s) {
-      return s.id !== id;
-    });
+    const next = services.filter(function (s) { return s.id !== id; });
     if (next.length === services.length) {
       throw new Error('No se encontró el servicio especificado.');
     }
     saveServices_(next);
+    return { ok: true, services: next, message: 'Servicio eliminado.' };
+  });
+}
+
+function adminSavePackage(token, input) {
+  requireAdmin_(token);
+  return withLock_(function () {
+    const services = loadServices_();
+    const validIds = {};
+    services.forEach(function (s) { validIds[s.id] = true; });
+    const clean = normalizePackage_(input, validIds, false);
+    const packages = loadPackages_();
+    const idx = packages.findIndex(function (p) { return p.id === clean.id; });
+    if (idx >= 0) packages[idx] = clean;
+    else packages.push(clean);
+    savePackages_(packages);
     return {
       ok: true,
-      services: next,
-      message: 'Servicio eliminado.'
+      package: clean,
+      packages: packages,
+      message: idx >= 0 ? 'Combo actualizado.' : 'Combo creado.'
     };
+  });
+}
+
+function adminDeletePackage(token, packageId) {
+  requireAdmin_(token);
+  return withLock_(function () {
+    const id = sanitizeLine_(packageId, 60);
+    const packages = loadPackages_();
+    const next = packages.filter(function (p) { return p.id !== id; });
+    if (next.length === packages.length) {
+      throw new Error('No se encontró el combo especificado.');
+    }
+    savePackages_(next);
+    return { ok: true, packages: next, message: 'Combo eliminado.' };
   });
 }
 
 function adminResetCatalog(token) {
   requireAdmin_(token);
   return withLock_(function () {
-    const cloned = JSON.parse(JSON.stringify(DEFAULT_SERVICES));
-    saveServices_(cloned);
-    return {
-      ok: true,
-      services: cloned,
-      message: 'Catálogo de ejemplo restaurado.'
-    };
+    const services = JSON.parse(JSON.stringify(DEFAULT_SERVICES));
+    const packages = JSON.parse(JSON.stringify(DEFAULT_PACKAGES));
+    saveServices_(services);
+    savePackages_(packages);
+    return { ok: true, services: services, packages: packages, message: 'Catálogo y combos de ejemplo restaurados.' };
   });
 }
 
@@ -489,37 +596,42 @@ function adminImportData(token, payload) {
     throw new Error('Archivo de importación inválido.');
   }
   return withLock_(function () {
-    let config = loadConfig_();
     if (payload.config && typeof payload.config === 'object') {
-      config = normalizeConfig_(payload.config);
-      saveConfig_(config);
+      saveConfig_(normalizeConfig_(payload.config));
     }
-
     let services = loadServices_();
     if (Array.isArray(payload.services)) {
-      if (payload.services.length > 300) {
-        throw new Error('El archivo excede el máximo de 300 servicios permitidos.');
-      }
+      if (payload.services.length > 300) throw new Error('Máximo 300 servicios permitidos.');
       const seen = {};
       services = payload.services.map(function (raw) {
         const s = normalizeService_(raw);
-        if (seen[s.id]) {
-          s.id = generateServiceId_();
-        }
+        if (seen[s.id]) s.id = generateServiceId_();
         seen[s.id] = true;
         return s;
       });
       saveServices_(services);
     }
-
-    return {
-      ok: true,
-      data: buildAdminPayload_(),
-      message: 'Datos importados correctamente.'
-    };
+    if (Array.isArray(payload.packages)) {
+      if (payload.packages.length > 100) throw new Error('Máximo 100 combos permitidos.');
+      const validIds = {};
+      services.forEach(function (s) { validIds[s.id] = true; });
+      const seenPkg = {};
+      const pkgs = payload.packages.map(function (raw) {
+        const p = normalizePackage_(raw, validIds, true);
+        if (seenPkg[p.id]) p.id = generatePackageId_();
+        seenPkg[p.id] = true;
+        return p;
+      });
+      savePackages_(pkgs);
+    }
+    return { ok: true, data: buildAdminPayload_(), message: 'Datos importados correctamente.' };
   });
 }
 
+/**
+ * Actualiza el estado de una cotización y, si está activado autoDeductStockOnApprove,
+ * descuenta automáticamente el stock al aprobar o lo restaura si se revierte/cancela.
+ */
 function adminUpdateQuoteStatus(token, quoteId, status) {
   requireAdmin_(token);
   const cleanId = sanitizeLine_(quoteId, 60);
@@ -531,58 +643,131 @@ function adminUpdateQuoteStatus(token, quoteId, status) {
   if (!sheetId) {
     throw new Error('Conecta APP_SHEET_ID en Propiedades del script para gestionar el historial de cotizaciones.');
   }
+
   return withLock_(function () {
+    const config = loadConfig_();
     const sheet = getOrCreateQuotesSheet_(sheetId);
     const values = sheet.getDataRange().getValues();
     for (let i = 1; i < values.length; i++) {
-      if (String(values[i][0]) === cleanId) {
-        sheet.getRange(i + 1, 13).setValue(cleanStatus);
-        return {
-          ok: true,
-          quoteId: cleanId,
-          status: cleanStatus,
-          message: 'Estado actualizado.'
-        };
+      if (String(values[i][0]) !== cleanId) continue;
+
+      const wasDeducted = String(values[i][13] || '').toUpperCase() === 'SI';
+      let nextDeducted = wasDeducted;
+      let items = [];
+      try { items = JSON.parse(String(values[i][7] || '[]')); } catch (_e) { items = []; }
+
+      let services = loadServices_();
+      let stockChanged = false;
+      let stockMessage = '';
+
+      if (config.autoDeductStockOnApprove && cleanStatus === 'Aprobada' && !wasDeducted) {
+        // Validar stock disponible antes de descontar nada (operación todo o nada).
+        const svcMap = {};
+        services.forEach(function (s) { svcMap[s.id] = s; });
+        items.forEach(function (it) {
+          const svc = svcMap[it.id];
+          if (svc && svc.stock !== null && config.trackStock && Number(it.qty) > svc.stock) {
+            throw new Error('Stock insuficiente para "' + svc.name + '" (disponible: ' + svc.stock + ' ' + svc.unit + ').');
+          }
+        });
+        items.forEach(function (it) {
+          const svc = svcMap[it.id];
+          if (svc && svc.stock !== null) {
+            svc.stock = roundNumber_(Math.max(0, svc.stock - Number(it.qty)), 3);
+            stockChanged = true;
+          }
+        });
+        nextDeducted = true;
+        stockMessage = stockChanged ? ' Stock descontado automáticamente.' : '';
+      } else if (cleanStatus !== 'Aprobada' && wasDeducted) {
+        // Revertir descuento de stock si una cotización aprobada se cancela o vuelve a revisión.
+        const svcMap = {};
+        services.forEach(function (s) { svcMap[s.id] = s; });
+        items.forEach(function (it) {
+          const svc = svcMap[it.id];
+          if (svc && svc.stock !== null) {
+            svc.stock = roundNumber_(svc.stock + Number(it.qty), 3);
+            stockChanged = true;
+          }
+        });
+        nextDeducted = false;
+        stockMessage = stockChanged ? ' Stock restaurado automáticamente.' : '';
       }
+
+      if (stockChanged) saveServices_(services);
+      sheet.getRange(i + 1, 13).setValue(cleanStatus);
+      sheet.getRange(i + 1, 14).setValue(nextDeducted ? 'SI' : 'NO');
+
+      return {
+        ok: true,
+        quoteId: cleanId,
+        status: cleanStatus,
+        stockDeducted: nextDeducted,
+        services: stockChanged ? services : null,
+        message: 'Estado actualizado.' + stockMessage
+      };
     }
     throw new Error('No se encontró la cotización indicada.');
   });
 }
 
 function buildAdminPayload_() {
+  const config = loadConfig_();
+  const services = loadServices_();
+  const packages = loadPackages_();
+  const recentQuotes = loadRecentQuotes_(100);
+  const kpis = computeKpis_(config, services, recentQuotes);
   return {
-    config: loadConfig_(),
-    services: loadServices_(),
-    recentQuotes: loadRecentQuotes_(50),
+    config: config,
+    services: services,
+    packages: packages,
+    recentQuotes: recentQuotes,
+    kpis: kpis,
     storage: getStorageMode_(),
     hasSheet: Boolean(getConfiguredSheetId_()),
     hasEmail: Boolean(PropertiesService.getScriptProperties().getProperty(PROPS_KEYS.notifyEmail))
   };
 }
 
+function computeKpis_(config, services, quotes) {
+  let approvedQuotes = 0;
+  let totalQuotedValue = 0;
+  let approvedValue = 0;
+  quotes.forEach(function (q) {
+    const val = Number((q.totals && q.totals.total) || 0);
+    totalQuotedValue = roundNumber_(totalQuotedValue + val, 2);
+    if (q.status === 'Aprobada') {
+      approvedQuotes += 1;
+      approvedValue = roundNumber_(approvedValue + val, 2);
+    }
+  });
+  const lowStockCount = services.filter(function (s) {
+    return s.active && config.trackStock && s.stock !== null && s.stock <= s.minQty * 5;
+  }).length;
+  return {
+    totalQuotes: quotes.length,
+    approvedQuotes: approvedQuotes,
+    totalQuotedValue: totalQuotedValue,
+    approvedValue: approvedValue,
+    lowStockCount: lowStockCount
+  };
+}
+
 function requireAdmin_(token) {
   const cleanToken = sanitizeLine_(token, 120);
-  if (!cleanToken) {
-    throw new Error('Sesión expirada. Inicia sesión nuevamente.');
-  }
+  if (!cleanToken) throw new Error('Sesión expirada. Inicia sesión nuevamente.');
   const cache = CacheService.getScriptCache();
-  if (!cache.get('adm_' + cleanToken)) {
-    throw new Error('Sesión expirada. Inicia sesión nuevamente.');
-  }
-  // Renovar ventana deslizante de sesión.
+  if (!cache.get('adm_' + cleanToken)) throw new Error('Sesión expirada. Inicia sesión nuevamente.');
   cache.put('adm_' + cleanToken, '1', ADMIN_TOKEN_TTL_SECONDS);
 }
 
 /* ============================================================================
- * CAPA DE PERSISTENCIA (Google Sheets opcional o PropertiesService por defecto)
+ * CAPA DE PERSISTENCIA (Google Sheets opcional o PropertiesService)
  * ============================================================================ */
 
 function getConfiguredSheetId_() {
   const props = PropertiesService.getScriptProperties();
-  return sanitizeLine_(
-    props.getProperty(PROPS_KEYS.sheetId) || props.getProperty(PROPS_KEYS.legacySheetId),
-    120
-  );
+  return sanitizeLine_(props.getProperty(PROPS_KEYS.sheetId) || props.getProperty(PROPS_KEYS.legacySheetId), 120);
 }
 
 function getConfiguredAdminPin_() {
@@ -605,11 +790,7 @@ function loadConfig_() {
           const key = String(rows[i][0] || '').trim();
           const rawVal = rows[i][1];
           if (!key) continue;
-          try {
-            obj[key] = JSON.parse(String(rawVal));
-          } catch (_e) {
-            obj[key] = rawVal;
-          }
+          try { obj[key] = JSON.parse(String(rawVal)); } catch (_e) { obj[key] = rawVal; }
         }
         return normalizeConfig_(Object.assign({}, DEFAULT_CONFIG, obj));
       }
@@ -617,14 +798,9 @@ function loadConfig_() {
       console.error(JSON.stringify({ event: 'load_config_sheet_error', error: String((err && err.message) || err) }));
     }
   }
-
   const raw = PropertiesService.getScriptProperties().getProperty(PROPS_KEYS.config);
   if (raw) {
-    try {
-      return normalizeConfig_(Object.assign({}, DEFAULT_CONFIG, JSON.parse(raw)));
-    } catch (_e) {
-      // Continúa con valores por defecto si el JSON está corrupto.
-    }
+    try { return normalizeConfig_(Object.assign({}, DEFAULT_CONFIG, JSON.parse(raw))); } catch (_e) {}
   }
   return normalizeConfig_(DEFAULT_CONFIG);
 }
@@ -655,6 +831,8 @@ function loadServices_() {
         for (let i = 1; i < rows.length; i++) {
           const r = rows[i];
           if (!String(r[0] || '').trim() && !String(r[1] || '').trim()) continue;
+          let bulkTiers = [];
+          try { bulkTiers = JSON.parse(String(r[10] || '[]')); } catch (_e) { bulkTiers = []; }
           list.push(normalizeService_({
             id: r[0],
             name: r[1],
@@ -665,7 +843,8 @@ function loadServices_() {
             minQty: r[6],
             stepQty: r[7],
             stock: r[8] === '' || r[8] == null ? null : r[8],
-            active: String(r[9]).toLowerCase() !== 'false' && r[9] !== false && r[9] !== 0
+            active: String(r[9]).toLowerCase() !== 'false' && r[9] !== false && r[9] !== 0,
+            bulkTiers: bulkTiers
           }, true));
         }
         return list;
@@ -674,19 +853,12 @@ function loadServices_() {
       console.error(JSON.stringify({ event: 'load_services_sheet_error', error: String((err && err.message) || err) }));
     }
   }
-
   const raw = PropertiesService.getScriptProperties().getProperty(PROPS_KEYS.services);
   if (raw) {
     try {
       const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed)) {
-        return parsed.map(function (item) {
-          return normalizeService_(item, true);
-        });
-      }
-    } catch (_e) {
-      // Continúa con catálogo de ejemplo si hay error de parseo.
-    }
+      if (Array.isArray(parsed)) return parsed.map(function (item) { return normalizeService_(item, true); });
+    } catch (_e) {}
   }
   return JSON.parse(JSON.stringify(DEFAULT_SERVICES));
 }
@@ -695,7 +867,7 @@ function saveServices_(services) {
   const sheetId = getConfiguredSheetId_();
   if (sheetId) {
     const sheet = getOrCreateServicesSheet_(sheetId);
-    const headers = [['ID', 'Nombre', 'Categoría', 'Descripción', 'Unidad', 'Precio unitario', 'Cantidad mínima', 'Paso', 'Stock (vacío=ilimitado)', 'Activo']];
+    const headers = [['ID', 'Nombre', 'Categoría', 'Descripción', 'Unidad', 'Precio unitario', 'Cantidad mínima', 'Paso', 'Stock (vacío=ilimitado)', 'Activo', 'Descuentos volumen (JSON)']];
     const rows = headers.concat(services.map(function (s) {
       return [
         sanitizeForSheet_(s.id),
@@ -707,7 +879,8 @@ function saveServices_(services) {
         s.minQty,
         s.stepQty,
         s.stock === null ? '' : s.stock,
-        s.active
+        s.active,
+        sanitizeForSheet_(JSON.stringify(s.bulkTiers || []))
       ];
     }));
     sheet.clearContents();
@@ -715,6 +888,66 @@ function saveServices_(services) {
     return;
   }
   PropertiesService.getScriptProperties().setProperty(PROPS_KEYS.services, JSON.stringify(services));
+}
+
+function loadPackages_() {
+  const sheetId = getConfiguredSheetId_();
+  if (sheetId) {
+    try {
+      const sheet = getOrCreatePackagesSheet_(sheetId);
+      const rows = sheet.getDataRange().getValues();
+      if (rows.length > 1) {
+        const list = [];
+        for (let i = 1; i < rows.length; i++) {
+          const r = rows[i];
+          if (!String(r[0] || '').trim() && !String(r[1] || '').trim()) continue;
+          let items = [];
+          try { items = JSON.parse(String(r[4] || '[]')); } catch (_e) { items = []; }
+          list.push(normalizePackage_({
+            id: r[0],
+            name: r[1],
+            description: r[2],
+            discountPercent: r[3],
+            items: items,
+            active: String(r[5]).toLowerCase() !== 'false' && r[5] !== false && r[5] !== 0
+          }, null, true));
+        }
+        return list;
+      }
+    } catch (err) {
+      console.error(JSON.stringify({ event: 'load_packages_sheet_error', error: String((err && err.message) || err) }));
+    }
+  }
+  const raw = PropertiesService.getScriptProperties().getProperty(PROPS_KEYS.packages);
+  if (raw) {
+    try {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) return parsed.map(function (p) { return normalizePackage_(p, null, true); });
+    } catch (_e) {}
+  }
+  return JSON.parse(JSON.stringify(DEFAULT_PACKAGES));
+}
+
+function savePackages_(packages) {
+  const sheetId = getConfiguredSheetId_();
+  if (sheetId) {
+    const sheet = getOrCreatePackagesSheet_(sheetId);
+    const headers = [['ID', 'Nombre', 'Descripción', 'Descuento (%)', 'Ítems (JSON)', 'Activo']];
+    const rows = headers.concat(packages.map(function (p) {
+      return [
+        sanitizeForSheet_(p.id),
+        sanitizeForSheet_(p.name),
+        sanitizeForSheet_(p.description),
+        p.discountPercent,
+        sanitizeForSheet_(JSON.stringify(p.items || [])),
+        p.active
+      ];
+    }));
+    sheet.clearContents();
+    sheet.getRange(1, 1, rows.length, headers[0].length).setValues(rows);
+    return;
+  }
+  PropertiesService.getScriptProperties().setProperty(PROPS_KEYS.packages, JSON.stringify(packages));
 }
 
 function appendQuoteRow_(sheetId, q) {
@@ -729,10 +962,11 @@ function appendQuoteRow_(sheetId, q) {
     sanitizeForSheet_(q.customer.notas),
     sanitizeForSheet_(JSON.stringify(q.items)),
     q.totals.subtotal,
-    q.totals.discountAmount,
+    roundNumber_((q.totals.packageDiscountAmount || 0) + (q.totals.discountAmount || 0), 2),
     q.totals.taxAmount,
     q.totals.total,
-    q.status
+    q.status,
+    q.stockDeducted ? 'SI' : 'NO'
   ]);
 }
 
@@ -744,14 +978,10 @@ function loadRecentQuotes_(limit) {
     const rows = sheet.getDataRange().getValues();
     if (rows.length <= 1) return [];
     const results = [];
-    for (let i = rows.length - 1; i >= 1 && results.length < (limit || 50); i--) {
+    for (let i = rows.length - 1; i >= 1 && results.length < (limit || 100); i--) {
       const r = rows[i];
       let items = [];
-      try {
-        items = JSON.parse(String(r[7] || '[]'));
-      } catch (_e) {
-        items = [];
-      }
+      try { items = JSON.parse(String(r[7] || '[]')); } catch (_e) { items = []; }
       results.push({
         quoteId: String(r[0] || ''),
         createdAt: String(r[1] || ''),
@@ -769,7 +999,8 @@ function loadRecentQuotes_(limit) {
           taxAmount: Number(r[10] || 0),
           total: Number(r[11] || 0)
         },
-        status: String(r[12] || 'Nueva')
+        status: String(r[12] || 'Nueva'),
+        stockDeducted: String(r[13] || '').toUpperCase() === 'SI'
       });
     }
     return results;
@@ -794,7 +1025,17 @@ function getOrCreateServicesSheet_(sheetId) {
   let sheet = ss.getSheetByName(SHEET_TABS.services);
   if (!sheet) {
     sheet = ss.insertSheet(SHEET_TABS.services);
-    sheet.appendRow(['ID', 'Nombre', 'Categoría', 'Descripción', 'Unidad', 'Precio unitario', 'Cantidad mínima', 'Paso', 'Stock (vacío=ilimitado)', 'Activo']);
+    sheet.appendRow(['ID', 'Nombre', 'Categoría', 'Descripción', 'Unidad', 'Precio unitario', 'Cantidad mínima', 'Paso', 'Stock (vacío=ilimitado)', 'Activo', 'Descuentos volumen (JSON)']);
+  }
+  return sheet;
+}
+
+function getOrCreatePackagesSheet_(sheetId) {
+  const ss = SpreadsheetApp.openById(sheetId);
+  let sheet = ss.getSheetByName(SHEET_TABS.packages);
+  if (!sheet) {
+    sheet = ss.insertSheet(SHEET_TABS.packages);
+    sheet.appendRow(['ID', 'Nombre', 'Descripción', 'Descuento (%)', 'Ítems (JSON)', 'Activo']);
   }
   return sheet;
 }
@@ -805,19 +1046,9 @@ function getOrCreateQuotesSheet_(sheetId) {
   if (!sheet) {
     sheet = ss.insertSheet(SHEET_TABS.quotes);
     sheet.appendRow([
-      'ID Cotización',
-      'Fecha (ISO)',
-      'Cliente',
-      'Teléfono / WhatsApp',
-      'Correo',
-      'Tipo de proyecto',
-      'Notas',
-      'Ítems (JSON)',
-      'Subtotal',
-      'Descuento',
-      'Impuesto',
-      'Total',
-      'Estado'
+      'ID Cotización', 'Fecha (ISO)', 'Cliente', 'Teléfono / WhatsApp', 'Correo',
+      'Tipo de proyecto', 'Notas', 'Ítems (JSON)', 'Subtotal', 'Descuentos',
+      'Impuesto', 'Total', 'Estado', 'Stock descontado'
     ]);
   }
   return sheet;
@@ -825,7 +1056,8 @@ function getOrCreateQuotesSheet_(sheetId) {
 
 function sendQuoteEmail_(recipient, config, q) {
   const itemLines = q.items.map(function (it) {
-    return '- ' + it.name + ': ' + it.qty + ' ' + it.unit + ' × ' + it.unitPrice + ' = ' + it.lineTotal;
+    const bulk = it.bulkDiscountRate > 0 ? ' (desc. vol. -' + it.bulkDiscountRate + '%)' : '';
+    return '- ' + it.name + ': ' + it.qty + ' ' + it.unit + ' × ' + it.unitPrice + bulk + ' = ' + it.lineTotal;
   });
   const body = [
     'Nueva cotización automática en ' + config.brandName,
@@ -836,11 +1068,14 @@ function sendQuoteEmail_(recipient, config, q) {
     'Teléfono / WhatsApp: ' + q.customer.telefono,
     'Correo: ' + q.customer.correo,
     'Tipo de proyecto: ' + q.customer.espacio,
+    q.appliedPackage ? ('Combo aplicado: ' + q.appliedPackage.name + ' (-' + q.appliedPackage.discountPercent + '%)') : null,
     '',
     'Detalle de servicios:',
     itemLines.join('\n'),
     '',
+    q.totals.volumeDiscountTotal > 0 ? ('Ahorro por volumen incluido: -' + q.totals.volumeDiscountTotal) : null,
     'Subtotal: ' + q.totals.currencyCode + ' ' + q.totals.subtotal,
+    q.totals.packageDiscountAmount > 0 ? ('Descuento combo: -' + q.totals.packageDiscountAmount) : null,
     q.totals.discountRate > 0 ? (q.totals.discountLabel + ' (' + q.totals.discountRate + '%): -' + q.totals.discountAmount) : null,
     q.totals.taxRate > 0 ? (q.totals.taxName + ' (' + q.totals.taxRate + '%): +' + q.totals.taxAmount) : null,
     'TOTAL ESTIMADO: ' + q.totals.currencyCode + ' ' + q.totals.total,
@@ -860,6 +1095,17 @@ function sendQuoteEmail_(recipient, config, q) {
 /* ============================================================================
  * NORMALIZACIÓN, VALIDACIÓN Y UTILIDADES
  * ============================================================================ */
+
+function getAppliedBulkTier_(service, qty) {
+  const tiers = Array.isArray(service.bulkTiers) ? service.bulkTiers : [];
+  let best = null;
+  tiers.forEach(function (t) {
+    if (qty >= t.minQty && (!best || t.minQty > best.minQty)) {
+      best = t;
+    }
+  });
+  return best;
+}
 
 function normalizeConfig_(input) {
   const src = input && typeof input === 'object' ? input : {};
@@ -889,7 +1135,8 @@ function normalizeConfig_(input) {
     terms: sanitizeMultiline_(src.terms, 600),
     projectTypes: projectTypes.length ? projectTypes : DEFAULT_CONFIG.projectTypes.slice(),
     units: units.length ? units : DEFAULT_CONFIG.units.slice(),
-    trackStock: src.trackStock !== false
+    trackStock: src.trackStock !== false,
+    autoDeductStockOnApprove: src.autoDeductStockOnApprove !== false
   };
 }
 
@@ -905,22 +1152,28 @@ function normalizeService_(input, permissive) {
   const stepQtyRaw = Number(src.stepQty);
 
   if (!permissive) {
-    if (!name || name.length < 2) {
-      throw new Error('El nombre del servicio debe tener al menos 2 caracteres.');
-    }
-    if (!isFinite(unitPrice) || unitPrice < 0) {
-      throw new Error('El precio unitario debe ser un número mayor o igual a 0.');
-    }
+    if (!name || name.length < 2) throw new Error('El nombre del servicio debe tener al menos 2 caracteres.');
+    if (!isFinite(unitPrice) || unitPrice < 0) throw new Error('El precio unitario debe ser un número mayor o igual a 0.');
   }
 
   let stock = null;
   if (src.stock !== '' && src.stock !== null && src.stock !== undefined) {
     const parsedStock = Number(src.stock);
-    if (isFinite(parsedStock) && parsedStock >= 0) {
-      stock = roundNumber_(parsedStock, 3);
-    } else if (!permissive) {
-      throw new Error('La disponibilidad/stock debe ser un número mayor o igual a 0, o dejarse vacía.');
-    }
+    if (isFinite(parsedStock) && parsedStock >= 0) stock = roundNumber_(parsedStock, 3);
+    else if (!permissive) throw new Error('La disponibilidad/stock debe ser mayor o igual a 0, o vacía.');
+  }
+
+  const bulkTiers = [];
+  if (Array.isArray(src.bulkTiers)) {
+    src.bulkTiers.slice(0, 6).forEach(function (t) {
+      if (!t || typeof t !== 'object') return;
+      const mq = roundNumber_(Number(t.minQty), 3);
+      const dp = clampNumber_(t.discountPercent, 0, 100);
+      if (isFinite(mq) && mq > 0 && dp > 0) {
+        bulkTiers.push({ minQty: mq, discountPercent: dp });
+      }
+    });
+    bulkTiers.sort(function (a, b) { return a.minQty - b.minQty; });
   }
 
   return {
@@ -933,19 +1186,50 @@ function normalizeService_(input, permissive) {
     minQty: isFinite(minQtyRaw) && minQtyRaw > 0 ? roundNumber_(minQtyRaw, 3) : 1,
     stepQty: isFinite(stepQtyRaw) && stepQtyRaw > 0 ? roundNumber_(stepQtyRaw, 3) : 1,
     stock: stock,
+    bulkTiers: bulkTiers,
+    active: src.active !== false
+  };
+}
+
+function normalizePackage_(input, validServiceIds, permissive) {
+  const src = input && typeof input === 'object' ? input : {};
+  const id = sanitizeLine_(src.id, 60) || generatePackageId_();
+  const name = sanitizeLine_(src.name, 100);
+  const description = sanitizeMultiline_(src.description, 300);
+  const discountPercent = clampNumber_(src.discountPercent, 0, 100);
+
+  const items = [];
+  if (Array.isArray(src.items)) {
+    src.items.slice(0, 20).forEach(function (it) {
+      if (!it || typeof it !== 'object') return;
+      const sid = sanitizeLine_(it.serviceId, 60);
+      const qty = roundNumber_(Number(it.qty), 3);
+      if (!sid || !isFinite(qty) || qty <= 0) return;
+      if (validServiceIds && !validServiceIds[sid]) return;
+      items.push({ serviceId: sid, qty: qty });
+    });
+  }
+
+  if (!permissive) {
+    if (!name || name.length < 2) throw new Error('El nombre del combo debe tener al menos 2 caracteres.');
+    if (items.length === 0) throw new Error('Agrega al menos un servicio válido al combo.');
+  }
+
+  return {
+    id: id,
+    name: name || 'Combo',
+    description: description,
+    discountPercent: discountPercent,
+    items: items,
     active: src.active !== false
   };
 }
 
 function normalizeStringList_(value, fallback, maxItemLen, maxItems) {
   let list = [];
-  if (Array.isArray(value)) {
-    list = value;
-  } else if (typeof value === 'string') {
-    list = value.split(',');
-  } else {
-    return fallback.slice();
-  }
+  if (Array.isArray(value)) list = value;
+  else if (typeof value === 'string') list = value.split(',');
+  else return fallback.slice();
   const seen = {};
   const result = [];
   list.forEach(function (entry) {
@@ -963,37 +1247,27 @@ function generateServiceId_() {
   return 'SRV-' + Utilities.getUuid().slice(0, 6).toUpperCase();
 }
 
+function generatePackageId_() {
+  return 'PKG-' + Utilities.getUuid().slice(0, 6).toUpperCase();
+}
+
 function withLock_(fn) {
   const lock = LockService.getScriptLock();
   lock.waitLock(10000);
-  try {
-    return fn();
-  } finally {
-    lock.releaseLock();
-  }
+  try { return fn(); } finally { lock.releaseLock(); }
 }
 
 function sanitizeLine_(value, maxLength) {
-  return String(value == null ? '' : value)
-    .replace(/[\r\n\t]+/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, maxLength);
+  return String(value == null ? '' : value).replace(/[\r\n\t]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, maxLength);
 }
 
 function sanitizeMultiline_(value, maxLength) {
-  return String(value == null ? '' : value)
-    .replace(/\r\n/g, '\n')
-    .replace(/\r/g, '\n')
-    .trim()
-    .slice(0, maxLength);
+  return String(value == null ? '' : value).replace(/\r\n/g, '\n').replace(/\r/g, '\n').trim().slice(0, maxLength);
 }
 
 function sanitizeForSheet_(value) {
   const text = String(value == null ? '' : value);
-  if (/^[=+\-@\t\r]/.test(text)) {
-    return "'" + text;
-  }
+  if (/^[=+\-@\t\r]/.test(text)) return "'" + text;
   return text;
 }
 
@@ -1012,18 +1286,14 @@ function constantTimeEqual_(a, b) {
   if (typeof a !== 'string' || typeof b !== 'string') return false;
   const len = Math.max(a.length, b.length);
   let diff = a.length === b.length ? 0 : 1;
-  for (let i = 0; i < len; i++) {
-    diff |= (a.charCodeAt(i) || 0) ^ (b.charCodeAt(i) || 0);
-  }
+  for (let i = 0; i < len; i++) diff |= (a.charCodeAt(i) || 0) ^ (b.charCodeAt(i) || 0);
   return diff === 0;
 }
 
 function sha256Hex_(raw) {
   const bytes = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, raw, Utilities.Charset.UTF_8);
-  return bytes
-    .map(function (b) {
-      const n = b < 0 ? b + 256 : b;
-      return ('0' + n.toString(16)).slice(-2);
-    })
-    .join('');
+  return bytes.map(function (b) {
+    const n = b < 0 ? b + 256 : b;
+    return ('0' + n.toString(16)).slice(-2);
+  }).join('');
 }
