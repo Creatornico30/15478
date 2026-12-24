@@ -4,16 +4,26 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>NovaObra Studio | Drywall, obra blanca y remodelación comercial</title>
+    <meta
+      name="description"
+      content="Servicios profesionales de obra civil, obra blanca, drywall/panel yeso decorado, pintura, iluminación indirecta y remodelación comercial para hogares, oficinas y locales."
+    />
+    <meta name="theme-color" content="#070b12" />
+    <meta property="og:title" content="NovaObra Studio | Drywall, obra blanca y remodelación comercial" />
+    <meta
+      property="og:description"
+      content="Transformamos domicilios, oficinas y locales con panel yeso, pintura premium, iluminación indirecta y remodelación integral."
+    />
+    <meta property="og:type" content="website" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Manrope:wght@700;800&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=Manrope:wght@700;800&display=swap"
       rel="stylesheet"
     />
     <style>
       :root {
         --bg: #070b12;
-        --bg-soft: #0b1322;
         --surface: rgba(255, 255, 255, 0.04);
         --surface-2: #101a2e;
         --txt: #edf2ff;
@@ -21,7 +31,6 @@
         --line: rgba(255, 255, 255, 0.14);
         --brand: #5ea7ff;
         --brand-2: #36d6a8;
-        --accent: #ffbe4d;
         --danger: #ff6b8a;
         --shadow: 0 12px 40px rgba(3, 9, 22, 0.45);
       }
@@ -30,13 +39,49 @@
         box-sizing: border-box;
       }
 
-      html,
+      html {
+        background-color: var(--bg);
+        scroll-behavior: smooth;
+      }
+
       body {
         margin: 0;
+        min-height: 100vh;
         font-family: Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
         color: var(--txt);
         background: radial-gradient(circle at 90% 0%, #16294d 0%, #0d1730 30%, var(--bg) 64%);
-        scroll-behavior: smooth;
+      }
+
+      .skip-link {
+        position: absolute;
+        left: -9999px;
+        top: 0;
+        z-index: 200;
+        background: var(--brand);
+        color: #071224;
+        padding: 0.7rem 1rem;
+        border-radius: 0 0 10px 0;
+        font-weight: 700;
+        text-decoration: none;
+      }
+
+      .skip-link:focus {
+        left: 0;
+      }
+
+      a:focus-visible,
+      button:focus-visible,
+      input:focus-visible,
+      select:focus-visible,
+      textarea:focus-visible {
+        outline: 2px solid var(--brand);
+        outline-offset: 2px;
+      }
+
+      section[id],
+      aside[id],
+      header[id] {
+        scroll-margin-top: 96px;
       }
 
       .container {
@@ -94,7 +139,7 @@
         z-index: 100;
         backdrop-filter: blur(12px);
         border-bottom: 1px solid var(--line);
-        background: rgba(6, 10, 18, 0.72);
+        background: rgba(6, 10, 18, 0.82);
       }
 
       .nav-inner {
@@ -110,6 +155,8 @@
         font-size: 1.2rem;
         letter-spacing: 0.2px;
         font-weight: 800;
+        color: var(--txt);
+        text-decoration: none;
       }
 
       .logo b {
@@ -131,7 +178,7 @@
       .links a {
         text-decoration: none;
         color: var(--txt);
-        opacity: 0.9;
+        opacity: 0.92;
         font-size: 0.93rem;
       }
 
@@ -152,6 +199,11 @@
         font-weight: 700;
       }
 
+      .btn:disabled {
+        opacity: 0.65;
+        cursor: not-allowed;
+      }
+
       .btn-primary {
         background: linear-gradient(90deg, var(--brand), #79b7ff);
         color: #071224;
@@ -163,7 +215,7 @@
       }
 
       .hero {
-        padding: 5.4rem 0 3.5rem;
+        padding: 5rem 0 3.5rem;
       }
 
       .hero-grid {
@@ -195,9 +247,12 @@
 
       .hero-image {
         width: 100%;
-        min-height: 400px;
+        height: auto;
+        min-height: 360px;
+        aspect-ratio: 3 / 2;
         object-fit: cover;
         border-radius: 18px;
+        display: block;
       }
 
       .stats {
@@ -262,8 +317,13 @@
       }
 
       .promo {
-        background: linear-gradient(160deg, rgba(255, 190, 77, 0.24), rgba(255, 107, 138, 0.1));
+        background: linear-gradient(160deg, rgba(255, 190, 77, 0.22), rgba(255, 107, 138, 0.1));
         border-color: rgba(255, 190, 77, 0.45);
+      }
+
+      .promo p {
+        /* Mayor contraste sobre el gradiente cálido para cumplir WCAG AA (>= 4.5:1) */
+        color: #f3f6ff;
       }
 
       .process {
@@ -307,8 +367,9 @@
 
       .gallery img {
         width: 100%;
+        height: auto;
         display: block;
-        aspect-ratio: 1/0.72;
+        aspect-ratio: 1 / 0.72;
         object-fit: cover;
       }
 
@@ -335,6 +396,14 @@
       .form {
         display: grid;
         gap: 0.85rem;
+      }
+
+      .hp-field {
+        position: absolute;
+        left: -9999px;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
       }
 
       label {
@@ -388,6 +457,18 @@
         color: var(--muted);
       }
 
+      .contact-intro {
+        margin-top: 0.5rem;
+      }
+
+      .contact-phone {
+        margin-top: 1rem;
+      }
+
+      .contact-cta {
+        margin-top: 0.8rem;
+      }
+
       footer {
         margin-top: 2.5rem;
         border-top: 1px solid var(--line);
@@ -395,28 +476,82 @@
         color: var(--muted);
       }
 
+      @media (prefers-reduced-motion: reduce) {
+        html {
+          scroll-behavior: auto;
+        }
+
+        .card {
+          transition: none;
+        }
+
+        .card:hover {
+          transform: none;
+        }
+      }
+
       @media (max-width: 1024px) {
         .hero-grid,
+        .quote {
+          grid-template-columns: 1fr;
+        }
+
+        .cards-3,
+        .process,
+        .gallery {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+
+        .hero-image {
+          min-height: 280px;
+        }
+      }
+
+      @media (max-width: 680px) {
+        .section {
+          padding: 3.2rem 0;
+        }
+
+        .hero {
+          padding: 3.2rem 0 2.5rem;
+        }
+
         .cards-3,
         .process,
         .gallery,
-        .quote,
         .stats {
           grid-template-columns: 1fr;
         }
 
         .nav-inner {
-          padding-block: 0.65rem;
+          padding-block: 0.6rem;
           flex-direction: column;
           align-items: flex-start;
+          gap: 0.5rem;
+        }
+
+        .links {
+          gap: 0.55rem 0.85rem;
+        }
+
+        .links a {
+          font-size: 0.88rem;
+        }
+
+        section[id],
+        aside[id],
+        header[id] {
+          scroll-margin-top: 120px;
         }
       }
     </style>
   </head>
   <body>
-    <nav class="nav">
+    <a class="skip-link" href="#contenido-principal">Saltar al contenido principal</a>
+
+    <nav class="nav" aria-label="Navegación principal">
       <div class="container nav-inner">
-        <div class="logo">Nova<b>Obra</b> Studio</div>
+        <a class="logo" href="#inicio">Nova<b>Obra</b> Studio</a>
         <ul class="links">
           <li><a href="#servicios">Servicios</a></li>
           <li><a href="#promociones">Promociones</a></li>
@@ -440,7 +575,13 @@
           </p>
           <div class="hero-actions">
             <a class="btn btn-primary" href="#cotizacion">Cotización en 2 minutos</a>
-            <a class="btn btn-secondary" href="https://wa.me/573001234567" target="_blank" rel="noopener">Asesor por WhatsApp</a>
+            <a
+              class="btn btn-secondary"
+              href="https://wa.me/573001234567?text=Hola%20NovaObra%20Studio%2C%20quiero%20cotizar%20un%20proyecto%20de%20obra%20blanca%20o%20drywall."
+              target="_blank"
+              rel="noopener noreferrer"
+              >Asesor por WhatsApp</a
+            >
           </div>
           <div class="stats">
             <article><strong>+640</strong><span class="muted">proyectos ejecutados</span></article>
@@ -454,12 +595,15 @@
             class="hero-image"
             src="https://images.unsplash.com/photo-1504307651254-35680f356dfd?auto=format&fit=crop&w=1300&q=80"
             alt="Equipo profesional ejecutando acabados de obra blanca"
+            width="1300"
+            height="867"
+            decoding="async"
           />
         </div>
       </div>
     </header>
 
-    <main class="container">
+    <main class="container" id="contenido-principal">
       <section class="section" id="servicios">
         <div class="section-head">
           <span class="eyebrow">Servicios profesionales</span>
@@ -467,32 +611,32 @@
         </div>
         <div class="cards cards-3">
           <article class="card">
-            <div class="icon">🏗️</div>
+            <div class="icon" aria-hidden="true">🏗️</div>
             <h3>Obra civil y adecuaciones</h3>
             <p>Demoliciones controladas, ampliaciones, nivelación y mejoras estructurales para renovación segura.</p>
           </article>
           <article class="card">
-            <div class="icon">🧱</div>
+            <div class="icon" aria-hidden="true">🧱</div>
             <h3>Obra blanca de alta calidad</h3>
             <p>Estuco, masilla, enchapes y acabados finos para interiores con estética limpia y elegante.</p>
           </article>
           <article class="card">
-            <div class="icon">🛠️</div>
+            <div class="icon" aria-hidden="true">🛠️</div>
             <h3>Drywall y panel yeso decorado</h3>
             <p>Cielorrasos, nichos, divisiones y diseños modernos que optimizan el espacio y la acústica.</p>
           </article>
           <article class="card">
-            <div class="icon">🎨</div>
+            <div class="icon" aria-hidden="true">🎨</div>
             <h3>Pintura y texturizados premium</h3>
             <p>Pintura interior/exterior con preparación profesional de superficie para mayor durabilidad.</p>
           </article>
           <article class="card">
-            <div class="icon">💡</div>
+            <div class="icon" aria-hidden="true">💡</div>
             <h3>Iluminación indirecta</h3>
             <p>Diseño de ambientes con tiras LED y perfiles para un resultado moderno, cálido y funcional.</p>
           </article>
           <article class="card">
-            <div class="icon">🧭</div>
+            <div class="icon" aria-hidden="true">🧭</div>
             <h3>Remodelación comercial</h3>
             <p>Locales y oficinas pensados para vender más: circulación eficiente, branding y presencia visual.</p>
           </article>
@@ -511,7 +655,7 @@
           </article>
           <article class="card promo">
             <h3>Local que Impacta</h3>
-            <p>Diseño de fachada interior + drywal decorativo + acabados de exhibición con descuento especial.</p>
+            <p>Diseño de fachada interior + drywall decorativo + acabados de exhibición con descuento especial.</p>
           </article>
           <article class="card promo">
             <h3>Oficina Productiva</h3>
@@ -527,22 +671,22 @@
         </div>
         <div class="process">
           <article>
-            <span class="num">1</span>
+            <span class="num" aria-hidden="true">1</span>
             <h3>Diagnóstico</h3>
             <p class="muted">Visitamos el espacio o revisamos planos/fotos para entender necesidades reales.</p>
           </article>
           <article>
-            <span class="num">2</span>
+            <span class="num" aria-hidden="true">2</span>
             <h3>Diseño y presupuesto</h3>
             <p class="muted">Propuesta visual + cotización detallada por etapas y materiales.</p>
           </article>
           <article>
-            <span class="num">3</span>
+            <span class="num" aria-hidden="true">3</span>
             <h3>Ejecución técnica</h3>
             <p class="muted">Equipo experto en sistemas livianos, obra blanca y acabados modernos.</p>
           </article>
           <article>
-            <span class="num">4</span>
+            <span class="num" aria-hidden="true">4</span>
             <h3>Entrega y garantía</h3>
             <p class="muted">Revisión final contigo y acompañamiento posentrega para total tranquilidad.</p>
           </article>
@@ -556,15 +700,36 @@
         </div>
         <div class="gallery">
           <figure>
-            <img src="https://images.unsplash.com/photo-1493666438817-866a91353ca9?auto=format&fit=crop&w=900&q=80" alt="Sala moderna con cielo raso en drywall" />
+            <img
+              src="https://images.unsplash.com/photo-1493666438817-866a91353ca9?auto=format&fit=crop&w=900&q=80"
+              alt="Sala moderna con cielo raso en drywall"
+              width="900"
+              height="648"
+              loading="lazy"
+              decoding="async"
+            />
             <figcaption>Sala residencial con cielo raso en drywall + iluminación indirecta.</figcaption>
           </figure>
           <figure>
-            <img src="https://images.unsplash.com/photo-1484154218962-a197022b5858?auto=format&fit=crop&w=900&q=80" alt="Cocina remodelada con acabados de obra blanca" />
+            <img
+              src="https://images.unsplash.com/photo-1484154218962-a197022b5858?auto=format&fit=crop&w=900&q=80"
+              alt="Cocina remodelada con acabados de obra blanca"
+              width="900"
+              height="648"
+              loading="lazy"
+              decoding="async"
+            />
             <figcaption>Cocina integral renovada con acabados finos de obra blanca.</figcaption>
           </figure>
           <figure>
-            <img src="https://images.unsplash.com/photo-1497366811353-6870744d04b2?auto=format&fit=crop&w=900&q=80" alt="Oficina comercial con divisiones en panel yeso" />
+            <img
+              src="https://images.unsplash.com/photo-1497366811353-6870744d04b2?auto=format&fit=crop&w=900&q=80"
+              alt="Oficina comercial con divisiones en panel yeso"
+              width="900"
+              height="648"
+              loading="lazy"
+              decoding="async"
+            />
             <figcaption>Oficina corporativa con divisiones funcionales en panel yeso.</figcaption>
           </figure>
         </div>
@@ -578,36 +743,62 @@
 
         <div class="quote">
           <form id="quoteForm" class="form">
-            <label>Nombre completo <input type="text" name="nombre" required /></label>
-            <label>Teléfono o WhatsApp <input type="tel" name="telefono" required /></label>
-            <label>Correo electrónico <input type="email" name="correo" required /></label>
+            <div class="hp-field" aria-hidden="true">
+              <label>Sitio web <input type="text" name="website" tabindex="-1" autocomplete="off" /></label>
+            </div>
+            <label>
+              Nombre completo
+              <input type="text" name="nombre" autocomplete="name" maxlength="120" required />
+            </label>
+            <label>
+              Teléfono o WhatsApp
+              <input type="tel" name="telefono" autocomplete="tel" maxlength="30" required />
+            </label>
+            <label>
+              Correo electrónico
+              <input type="email" name="correo" autocomplete="email" maxlength="160" required />
+            </label>
             <label>
               Tipo de proyecto
               <select name="espacio" required>
                 <option value="">Selecciona una opción</option>
-                <option>Domicilio</option>
-                <option>Oficina</option>
-                <option>Local comercial</option>
+                <option value="Domicilio">Domicilio</option>
+                <option value="Oficina">Oficina</option>
+                <option value="Local comercial">Local comercial</option>
               </select>
             </label>
-            <label>¿Qué necesitas? <textarea name="servicios" rows="4" placeholder="Ejemplo: drywall para sala, pintura completa e iluminación indirecta"></textarea></label>
+            <label>
+              ¿Qué necesitas?
+              <textarea
+                name="servicios"
+                rows="4"
+                maxlength="1500"
+                placeholder="Ejemplo: drywall para sala, pintura completa e iluminación indirecta"
+              ></textarea>
+            </label>
             <button class="btn btn-primary" id="submitBtn" type="submit">Enviar cotización</button>
-            <p id="status" class="status" aria-live="polite"></p>
+            <p id="status" class="status" role="status" aria-live="polite"></p>
           </form>
 
           <aside class="side" id="contacto">
             <h3>Atención comercial</h3>
-            <p class="muted" style="margin-top:0.5rem;">
+            <p class="muted contact-intro">
               Te asesoramos con enfoque técnico y comercial para que tu inversión realmente se vea y se venda mejor.
             </p>
             <div class="chips">
-              <span class="chip">🕒 Lunes a sábado 7:00 a.m. - 6:00 p.m.</span>
-              <span class="chip">📍 Cobertura urbana + municipios cercanos</span>
-              <span class="chip">🧾 Facturación y contratos claros</span>
+              <span class="chip"><span aria-hidden="true">🕒</span> Lunes a sábado 7:00 a.m. - 6:00 p.m.</span>
+              <span class="chip"><span aria-hidden="true">📍</span> Cobertura urbana + municipios cercanos</span>
+              <span class="chip"><span aria-hidden="true">🧾</span> Facturación y contratos claros</span>
             </div>
-            <p style="margin-top:1rem;"><strong>📱 +57 300 123 4567</strong></p>
-            <p>✉️ contacto@novaobra.com</p>
-            <a class="btn btn-secondary" style="margin-top:0.8rem;" href="https://wa.me/573001234567" target="_blank" rel="noopener">Hablar ahora por WhatsApp</a>
+            <p class="contact-phone"><strong><span aria-hidden="true">📱</span> +57 300 123 4567</strong></p>
+            <p><span aria-hidden="true">✉️</span> contacto@novaobra.com</p>
+            <a
+              class="btn btn-secondary contact-cta"
+              href="https://wa.me/573001234567?text=Hola%20NovaObra%20Studio%2C%20me%20gustar%C3%ADa%20recibir%20asesor%C3%ADa%20sobre%20mi%20proyecto."
+              target="_blank"
+              rel="noopener noreferrer"
+              >Hablar ahora por WhatsApp</a
+            >
           </aside>
         </div>
       </section>
@@ -641,27 +832,30 @@
         submitBtn.textContent = 'Enviando...';
         setStatus('Estamos procesando tu solicitud...', true);
 
-        const fallbackSuccess = () => {
-          setStatus('¡Recibido! Un asesor te contactará en breve.', true);
-          form.reset();
-          resetSubmit();
-        };
-
         if (window.google && google.script && google.script.run) {
           google.script.run
             .withSuccessHandler((res) => {
+              const baseMsg =
+                (res && res.message) || '¡Solicitud enviada exitosamente!';
               const code = res && res.quoteId ? ` Código: ${res.quoteId}` : '';
-              setStatus(`¡Solicitud enviada exitosamente!${code}`, true);
+              setStatus(`${baseMsg}${code}`, true);
               form.reset();
               resetSubmit();
             })
             .withFailureHandler((err) => {
-              setStatus(err.message || 'No fue posible enviar la cotización. Intenta de nuevo.', false);
+              const msg =
+                (err && err.message) ||
+                'No fue posible enviar la cotización. Intenta de nuevo.';
+              setStatus(msg, false);
               resetSubmit();
             })
             .processQuote(data);
         } else {
-          setTimeout(fallbackSuccess, 700);
+          setStatus(
+            'El formulario requiere estar publicado en Google Apps Script para enviar solicitudes. Escríbenos por WhatsApp mientras tanto.',
+            false
+          );
+          resetSubmit();
         }
       });
     </script>
