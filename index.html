@@ -492,6 +492,7 @@
               </p>
             </div>
             <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+              <button type="button" class="btn btn-secondary btn-sm" id="forceSyncBtn">Sincronizar todo</button>
               <button type="button" class="btn btn-ghost btn-sm" id="backToClientBtn">Ver como cliente</button>
               <button type="button" class="btn btn-danger btn-sm" id="adminLogoutBtn">Cerrar sesión</button>
             </div>
@@ -501,10 +502,10 @@
 
           <div class="admin-tabs" role="tablist" aria-label="Secciones del panel administrador">
             <button type="button" class="tab-btn active" data-tab="services">Servicios e inventario</button>
+            <button type="button" class="tab-btn" data-tab="dashboard">Dashboard</button>
+            <button type="button" class="tab-btn" data-tab="quotes">Cotizaciones</button>
             <button type="button" class="tab-btn" data-tab="packages">Combos / paquetes</button>
             <button type="button" class="tab-btn" data-tab="config">Negocio y medidas</button>
-            <button type="button" class="tab-btn" data-tab="quotes">Cotizaciones</button>
-            <button type="button" class="tab-btn" data-tab="dashboard">Dashboard</button>
             <button type="button" class="tab-btn" data-tab="logs">Registro (Log)</button>
             <button type="button" class="tab-btn" data-tab="backup">Respaldo</button>
           </div>
@@ -2128,6 +2129,39 @@
           document.getElementById('refreshDashBtn').addEventListener('click', async () => {
             if (IS_GAS) { try { const res = await gasCall('adminGetData', state.adminToken); applyAdminPayload(res.data); renderAdminAll(); showToast('Dashboard actualizado', 'ok'); } catch (err) { showToast(err.message, 'err'); } }
             else { state.recentQuotes = localLoad(LOCAL_KEYS.quotes, []); renderAdminDashboard(); renderAdminKpis(); showToast('Dashboard actualizado', 'ok'); }
+          });
+          document.getElementById('forceSyncBtn').addEventListener('click', async () => {
+            const btn = document.getElementById('forceSyncBtn');
+            btn.disabled = true; btn.textContent = 'Sincronizando...';
+            try {
+              if (IS_GAS) {
+                const res = await gasCall('adminForceSync', state.adminToken);
+                applyAdminPayload(res.data);
+                renderAdminAll();
+                renderAllPublic();
+                showToast(res.message, 'ok');
+              } else {
+                ensureLocalSeed();
+                state.config = localLoad(LOCAL_KEYS.config, DEFAULT_LOCAL_CONFIG);
+                state.adminServices = localLoad(LOCAL_KEYS.services, DEFAULT_LOCAL_SERVICES);
+                state.adminPackages = localLoad(LOCAL_KEYS.packages, DEFAULT_LOCAL_PACKAGES);
+                state.recentQuotes = localLoad(LOCAL_KEYS.quotes, []);
+                state.auditLogs = localLoad(LOCAL_KEYS.auditLog, []);
+                localSave(LOCAL_KEYS.config, state.config);
+                localSave(LOCAL_KEYS.services, state.adminServices);
+                localSave(LOCAL_KEYS.packages, state.adminPackages);
+                localSave(LOCAL_KEYS.quotes, state.recentQuotes);
+                syncLocalPublic();
+                localAuditLog('SINCRONIZACION_LOCAL', 'Datos locales verificados y sincronizados', true);
+                renderAdminAll();
+                renderAllPublic();
+                showToast('Datos locales sincronizados. Para base compartida en Google Sheets, despliega en Google Apps Script.', 'ok');
+              }
+            } catch (err) {
+              showToast(err.message, 'err');
+            } finally {
+              btn.disabled = false; btn.textContent = 'Sincronizar todo';
+            }
           });
           document.getElementById('exportJsonBtn').addEventListener('click', handleExportJson);
           document.getElementById('importJsonInput').addEventListener('change', handleImportJson);
