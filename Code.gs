@@ -660,6 +660,74 @@ function adminImportData(token, payload) {
 }
 
 /**
+ * Verifica/crea la hoja de Google Sheets y todas sus pestañas, y sincroniza
+ * Config, Servicios, Paquetes, Cotizaciones y LogAdmin.
+ */
+function adminForceSync(token) {
+  requireAdmin_(token);
+  return withLock_(function () {
+    const props = PropertiesService.getScriptProperties();
+    let sheetId = getConfiguredSheetId_();
+    let createdNew = false;
+
+    if (!sheetId) {
+      const cfg = loadConfig_();
+      const ss = SpreadsheetApp.create((cfg.brandName || 'Cotizador') + ' — Base de Datos');
+      sheetId = ss.getId();
+      props.setProperty(PROPS_KEYS.sheetId, sheetId);
+      createdNew = true;
+    }
+
+    // Verificar o crear todas las pestañas con sus encabezados
+    const cfgSheet = getOrCreateConfigSheet_(sheetId);
+    const srvSheet = getOrCreateServicesSheet_(sheetId);
+    const pkgSheet = getOrCreatePackagesSheet_(sheetId);
+    const quoSheet = getOrCreateQuotesSheet_(sheetId);
+    const logSheet = getOrCreateAuditLogSheet_(sheetId);
+
+    // Sincronizar Config, Servicios y Paquetes actuales hacia la hoja si están vacíos o para asegurar consistencia
+    const currentConfig = loadConfig_();
+    if (cfgSheet.getLastRow() <= 1) saveConfig_(currentConfig);
+
+    const currentServices = loadServices_();
+    if (srvSheet.getLastRow() <= 1) saveServices_(currentServices);
+
+    const currentPackages = loadPackages_();
+    if (pkgSheet.getLastRow() <= 1) savePackages_(currentPackages);
+
+    // Si había cotizaciones en PropertiesService sin migrar a Sheets, migrarlas ahora
+    const rawQuotes = props.getProperty(PROPS_KEYS.quotes);
+    if (rawQuotes && quoSheet.getLastRow() <= 1) {
+      try {
+        const parsedQ = JSON.parse(rawQuotes);
+        if (Array.isArray(parsedQ)) {
+          parsedQ.slice().reverse().forEach(function (q) {
+            appendQuoteRow_(sheetId, q);
+          });
+        }
+      } catch (_e) {}
+    }
+
+    appendAuditLog_('SINCRONIZACION_FORZADA', createdNew ? 'Hoja creada y sincronizada: ' + sheetId : 'Tablas verificadas y sincronizadas', true);
+    if (logSheet.getLastRow() <= 1) {
+      getOrCreateAuditLogSheet_(sheetId);
+    }
+
+    const payload = buildAdminPayload_();
+    return {
+      ok: true,
+      createdNew: createdNew,
+      sheetId: sheetId,
+      sheetUrl: 'https://docs.google.com/spreadsheets/d/' + sheetId,
+      data: payload,
+      message: createdNew
+        ? 'Base de datos Google Sheets creada y sincronizada con todas las tablas.'
+        : 'Tablas verificadas y datos sincronizados correctamente.'
+    };
+  });
+}
+
+/**
  * Actualiza el estado de una cotización y, si está activado autoDeductStockOnApprove,
  * descuenta automáticamente el stock al aprobar o lo restaura si se revierte/cancela.
  */
