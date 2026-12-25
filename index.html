@@ -330,6 +330,38 @@
         #printArea th, #printArea td { border: 1px solid #cbd5e1; padding: 8px; color: #111827; }
         #printArea th { background: #f1f5f9; }
       }
+      @keyframes fadeSlideUp {
+        from { opacity: 0; transform: translateY(10px); }
+        to { opacity: 1; transform: translateY(0); }
+      }
+      @keyframes modalPop {
+        from { opacity: 0; transform: scale(0.96) translateY(8px); }
+        to { opacity: 1; transform: scale(1) translateY(0); }
+      }
+      @keyframes toastIn {
+        from { opacity: 0; transform: translateY(14px); }
+        to { opacity: 1; transform: translateY(0); }
+      }
+      .service-card, .combo-card, .kpi-card, .quote-admin-card {
+        transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+        animation: fadeSlideUp 0.28s ease both;
+      }
+      .service-card:hover, .combo-card:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 10px 26px rgba(4, 12, 28, 0.45);
+      }
+      .modal {
+        animation: modalPop 0.2s ease both;
+      }
+      .toast {
+        animation: toastIn 0.22s ease both;
+      }
+      .savings-pill {
+        display: inline-flex; align-items: center; gap: 0.35rem;
+        padding: 0.28rem 0.65rem; border-radius: 999px;
+        background: rgba(54, 214, 168, 0.14); border: 1px solid rgba(54, 214, 168, 0.45);
+        color: #9af3d7; font-size: 0.8rem; font-weight: 700;
+      }
     </style>
   </head>
   <body>
@@ -375,6 +407,12 @@
           <section class="panel" aria-label="Catálogo de servicios">
             <div class="toolbar">
               <input type="text" id="catalogSearch" class="search-input" placeholder="Buscar servicio, unidad o categoría..." aria-label="Buscar servicio" />
+              <select id="catalogSort" style="width: auto; min-width: 170px;" aria-label="Ordenar servicios">
+                <option value="default">Orden: Destacados</option>
+                <option value="price-asc">Precio: Menor a mayor</option>
+                <option value="price-desc">Precio: Mayor a menor</option>
+                <option value="name-asc">Nombre: A–Z</option>
+              </select>
               <span class="badge" id="catalogCount">0 servicios</span>
             </div>
             <div class="cat-bar" id="categoryBar" role="group" aria-label="Filtrar por categoría"></div>
@@ -577,7 +615,20 @@
                 <h3>Historial de cotizaciones</h3>
                 <p class="muted small">Al cambiar a <strong>Aprobada</strong>, se descuenta automáticamente el inventario (si está habilitado).</p>
               </div>
-              <button type="button" class="btn btn-ghost btn-sm" id="refreshQuotesBtn">Actualizar</button>
+              <div style="display: flex; gap: 0.45rem; flex-wrap: wrap;">
+                <button type="button" class="btn btn-ghost btn-sm" id="exportQuotesCsvBtn">Exportar CSV</button>
+                <button type="button" class="btn btn-ghost btn-sm" id="refreshQuotesBtn">Actualizar</button>
+              </div>
+            </div>
+            <div class="toolbar" style="margin-bottom: 0;">
+              <input type="text" id="adminQuoteSearch" class="search-input" placeholder="Buscar por código, cliente o correo..." aria-label="Buscar cotización" />
+              <select id="adminQuoteStatusFilter" style="width: auto; min-width: 160px;" aria-label="Filtrar por estado">
+                <option value="Todas">Estado: Todas</option>
+                <option value="Nueva">Nueva</option>
+                <option value="En revisión">En revisión</option>
+                <option value="Aprobada">Aprobada</option>
+                <option value="Cancelada">Cancelada</option>
+              </select>
             </div>
             <div id="adminQuotesList" style="display: grid; gap: 0.75rem;"></div>
           </div>
@@ -814,7 +865,10 @@
           adminToken: sessionStorage.getItem('adm_token') || '',
           selectedCategory: 'Todas',
           searchQuery: '',
+          sortBy: 'default',
           adminSearch: '',
+          quoteSearch: '',
+          quoteStatusFilter: 'Todas',
           cart: {},
           draftQty: {},
           appliedPackageId: null,
@@ -1051,6 +1105,9 @@
             if (!q) return true;
             return s.name.toLowerCase().includes(q) || (s.description || '').toLowerCase().includes(q) || (s.category || '').toLowerCase().includes(q) || (s.unit || '').toLowerCase().includes(q);
           });
+          if (state.sortBy === 'price-asc') list.sort((a, b) => a.unitPrice - b.unitPrice);
+          else if (state.sortBy === 'price-desc') list.sort((a, b) => b.unitPrice - a.unitPrice);
+          else if (state.sortBy === 'name-asc') list.sort((a, b) => a.name.localeCompare(b.name, 'es'));
           document.getElementById('catalogCount').textContent = `${list.length} ${list.length === 1 ? 'servicio' : 'servicios'}`;
           grid.textContent = '';
           if (!list.length) {
@@ -1225,6 +1282,10 @@
             box.appendChild(el('div', { class: 'total-row' }, [el('span', { text: `${calc.taxName} (${calc.taxRate}%)` }), el('span', { text: formatMoney(calc.taxAmount) })]));
           }
           box.appendChild(el('div', { class: 'total-row grand' }, [el('span', { text: 'Total estimado' }), el('span', { text: formatMoney(calc.total) })]));
+          const totalSavings = round((calc.volumeDiscountTotal || 0) + (calc.packageDiscountAmount || 0) + (calc.discountAmount || 0), 2);
+          if (totalSavings > 0) {
+            box.appendChild(el('div', { style: 'display:flex; justify-content:flex-end; margin-top:0.25rem;' }, el('span', { class: 'savings-pill', text: `Estás ahorrando ${formatMoney(totalSavings)}` })));
+          }
         }
 
         function buildQuoteSummaryText(qObj) {
@@ -1734,7 +1795,21 @@
           if (IS_GAS && !state.hasSheet) { wrap.appendChild(el('div', { class: 'empty-state', text: 'Configura APP_SHEET_ID en Google Apps Script para guardar el historial y descontar stock automáticamente.' })); return; }
           if (!state.recentQuotes.length) { wrap.appendChild(el('div', { class: 'empty-state', text: 'Aún no hay cotizaciones registradas.' })); return; }
 
-          state.recentQuotes.forEach((q) => {
+          const qText = state.quoteSearch.trim().toLowerCase();
+          const filtered = state.recentQuotes.filter((q) => {
+            if (state.quoteStatusFilter !== 'Todas' && q.status !== state.quoteStatusFilter) return false;
+            if (!qText) return true;
+            return (
+              (q.quoteId || '').toLowerCase().includes(qText) ||
+              ((q.customer && q.customer.nombre) || '').toLowerCase().includes(qText) ||
+              ((q.customer && q.customer.correo) || '').toLowerCase().includes(qText) ||
+              ((q.customer && q.customer.telefono) || '').toLowerCase().includes(qText)
+            );
+          });
+
+          if (!filtered.length) { wrap.appendChild(el('div', { class: 'empty-state', text: 'No hay cotizaciones que coincidan con el filtro.' })); return; }
+
+          filtered.forEach((q) => {
             const sel = el('select', { style: 'width:auto; min-width:138px;' }, QUOTE_STATUSES.map((st) => el('option', { value: st, text: st, selected: q.status === st })));
             sel.addEventListener('change', async () => {
               const nextStatus = sel.value;
@@ -1825,7 +1900,30 @@
           document.getElementById('navAdminBtn').addEventListener('click', () => switchMode('admin'));
           document.getElementById('backToClientBtn').addEventListener('click', () => switchMode('client'));
           document.getElementById('catalogSearch').addEventListener('input', (e) => { state.searchQuery = e.target.value; renderServiceGrid(); });
+          document.getElementById('catalogSort').addEventListener('change', (e) => { state.sortBy = e.target.value; renderServiceGrid(); });
           document.getElementById('adminServiceSearch').addEventListener('input', (e) => { state.adminSearch = e.target.value; renderAdminServicesTable(); });
+          document.getElementById('adminQuoteSearch').addEventListener('input', (e) => { state.quoteSearch = e.target.value; renderAdminQuotes(); });
+          document.getElementById('adminQuoteStatusFilter').addEventListener('change', (e) => { state.quoteStatusFilter = e.target.value; renderAdminQuotes(); });
+          document.getElementById('exportQuotesCsvBtn').addEventListener('click', () => {
+            if (!state.recentQuotes.length) { showToast('No hay cotizaciones para exportar.', 'err'); return; }
+            const esc = (v) => `"${String(v == null ? '' : v).replace(/"/g, '""')}"`;
+            const rows = [['Codigo', 'Fecha', 'Cliente', 'Telefono', 'Correo', 'Proyecto', 'Estado', 'Total', 'Items'].map(esc).join(',')];
+            state.recentQuotes.forEach((q) => {
+              const itemsTxt = (q.items || []).map((i) => `${i.name} (${i.qty} ${i.unit})`).join(' | ');
+              rows.push([q.quoteId, q.createdAt, q.customer && q.customer.nombre, q.customer && q.customer.telefono, q.customer && q.customer.correo, q.customer && q.customer.espacio, q.status, q.totals && q.totals.total, itemsTxt].map(esc).join(','));
+            });
+            const url = URL.createObjectURL(new Blob(['\ufeff' + rows.join('\n')], { type: 'text/csv;charset=utf-8;' }));
+            const a = el('a', { href: url, download: `cotizaciones-${new Date().toISOString().slice(0, 10)}.csv` });
+            a.click(); URL.revokeObjectURL(url); showToast('CSV exportado', 'ok');
+          });
+          document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') {
+              document.getElementById('serviceModal').classList.add('hidden');
+              document.getElementById('packageModal').classList.add('hidden');
+            }
+          });
+          document.getElementById('serviceModal').addEventListener('click', (e) => { if (e.target.id === 'serviceModal') e.currentTarget.classList.add('hidden'); });
+          document.getElementById('packageModal').addEventListener('click', (e) => { if (e.target.id === 'packageModal') e.currentTarget.classList.add('hidden'); });
           document.getElementById('clearCartBtn').addEventListener('click', () => { state.cart = {}; state.appliedPackageId = null; state.lastQuote = null; document.getElementById('confirmBox').classList.add('hidden'); renderCombos(); renderServiceGrid(); renderCart(); });
           document.getElementById('quoteForm').addEventListener('submit', handleQuoteSubmit);
           document.getElementById('whatsappQuoteBtn').addEventListener('click', () => openWhatsApp(state.lastQuote));
