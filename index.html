@@ -423,11 +423,14 @@
       <div id="adminView" class="admin-wrap hidden">
         <section id="adminLoginSection" class="panel login-card hidden">
           <h2>Acceso Administrador</h2>
-          <p class="muted small" id="adminLoginInfo">Ingresa tu clave para parametrizar servicios, combos, volumen, inventario y datos del negocio.</p>
+          <p class="muted small" id="adminLoginInfo">Los clientes acceden libremente al Cotizador. Ingresa la contraseña de administrador para gestionar servicios, precios, medidas, combos, inventario y registro de actividad.</p>
           <form id="adminLoginForm" class="form-grid">
             <label id="adminPinLabel">
-              Clave de administrador (ADMIN_PIN)
-              <input type="password" id="adminPinInput" autocomplete="current-password" placeholder="••••••••" />
+              Contraseña de administrador
+              <div style="display: flex; gap: 0.45rem; align-items: center;">
+                <input type="password" id="adminPinInput" autocomplete="current-password" placeholder="Ingresa la contraseña" required />
+                <button type="button" class="btn btn-ghost btn-sm" id="togglePinBtn" aria-label="Mostrar u ocultar contraseña">Ver</button>
+              </div>
             </label>
             <p id="adminLoginStatus" class="status-msg status-err" role="status" aria-live="polite"></p>
             <button type="submit" class="btn btn-primary btn-block" id="adminLoginSubmit">Ingresar al Panel Admin</button>
@@ -439,6 +442,9 @@
             <div>
               <h2>Panel de Parametrización</h2>
               <p class="muted small" id="adminStorageHint"></p>
+              <p class="small hidden" id="defaultPinWarning" style="color: #ffe7b8; margin-top: 0.25rem;">
+                Estás usando la clave inicial. Para mayor seguridad en producción, cambia <code>ADMIN_PIN</code> en Propiedades del script de Google Apps Script.
+              </p>
             </div>
             <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
               <button type="button" class="btn btn-ghost btn-sm" id="backToClientBtn">Ver como cliente</button>
@@ -453,6 +459,7 @@
             <button type="button" class="tab-btn" data-tab="packages">Combos / paquetes</button>
             <button type="button" class="tab-btn" data-tab="config">Negocio y medidas</button>
             <button type="button" class="tab-btn" data-tab="quotes">Cotizaciones</button>
+            <button type="button" class="tab-btn" data-tab="logs">Registro (Log)</button>
             <button type="button" class="tab-btn" data-tab="backup">Respaldo</button>
           </div>
 
@@ -575,6 +582,18 @@
             <div id="adminQuotesList" style="display: grid; gap: 0.75rem;"></div>
           </div>
 
+          <!-- Tab: Registro (Log) -->
+          <div id="tab-logs" class="panel hidden" style="display: grid; gap: 0.85rem;">
+            <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
+              <div>
+                <h3>Registro de accesos y actividad (Log)</h3>
+                <p class="muted small">Últimos intentos de ingreso, cierres de sesión y cambios administrativos.</p>
+              </div>
+              <button type="button" class="btn btn-ghost btn-sm" id="refreshLogsBtn">Actualizar</button>
+            </div>
+            <div id="adminLogsList" style="display: grid; gap: 0.5rem;"></div>
+          </div>
+
           <!-- Tab: Respaldo -->
           <div id="tab-backup" class="panel hidden" style="display: grid; gap: 1rem;">
             <div>
@@ -692,8 +711,10 @@
           config: 'cotizador_v2_config',
           services: 'cotizador_v2_services',
           packages: 'cotizador_v2_packages',
-          quotes: 'cotizador_v2_quotes'
+          quotes: 'cotizador_v2_quotes',
+          auditLog: 'cotizador_v2_audit_log'
         };
+        const DEFAULT_PIN_HASH = 'a8476735b37a541a38402a2e7037c79e2d217fe9780e5e34347156ef61eff42b';
 
         const DEFAULT_LOCAL_CONFIG = {
           brandName: 'NovaObra Studio',
@@ -784,10 +805,12 @@
           adminServices: [],
           adminPackages: [],
           recentQuotes: [],
+          auditLogs: [],
           kpis: null,
           storage: IS_GAS ? 'properties' : 'local',
           adminConfigured: !IS_GAS,
           hasSheet: false,
+          usingDefaultPin: false,
           adminToken: sessionStorage.getItem('adm_token') || '',
           selectedCategory: 'Todas',
           searchQuery: '',
@@ -1322,6 +1345,25 @@
           if (!isClient) openAdminPanel(); else renderAllPublic();
         }
 
+        async function sha256HexBrowser(text) {
+          const data = new TextEncoder().encode(String(text || ''));
+          const buf = await crypto.subtle.digest('SHA-256', data);
+          return Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, '0')).join('');
+        }
+
+        function localAuditLog(eventName, detail, ok = true) {
+          const list = localLoad(LOCAL_KEYS.auditLog, []);
+          list.unshift({
+            createdAt: new Date().toISOString(),
+            event: eventName,
+            detail: detail || '',
+            ok: ok !== false
+          });
+          const trimmed = list.slice(0, 100);
+          localSave(LOCAL_KEYS.auditLog, trimmed);
+          state.auditLogs = trimmed;
+        }
+
         async function openAdminPanel() {
           const loginSec = document.getElementById('adminLoginSection');
           const dash = document.getElementById('adminDashboard');
@@ -1329,14 +1371,13 @@
             state.adminServices = localLoad(LOCAL_KEYS.services, DEFAULT_LOCAL_SERVICES);
             state.adminPackages = localLoad(LOCAL_KEYS.packages, DEFAULT_LOCAL_PACKAGES);
             state.recentQuotes = localLoad(LOCAL_KEYS.quotes, []);
+            state.auditLogs = localLoad(LOCAL_KEYS.auditLog, []);
             state.kpis = computeLocalKpis();
-            loginSec.classList.add('hidden'); dash.classList.remove('hidden'); renderAdminAll(); return;
-          }
-          if (!state.adminConfigured) {
+            state.usingDefaultPin = true;
+            if (state.adminToken === 'local_ok') {
+              loginSec.classList.add('hidden'); dash.classList.remove('hidden'); renderAdminAll(); return;
+            }
             dash.classList.add('hidden'); loginSec.classList.remove('hidden');
-            document.getElementById('adminPinLabel').classList.add('hidden');
-            document.getElementById('adminLoginSubmit').classList.add('hidden');
-            document.getElementById('adminLoginInfo').textContent = 'Configura la propiedad ADMIN_PIN en Google Apps Script → Configuración del proyecto → Propiedades del script y recarga la página.';
             return;
           }
           if (state.adminToken) {
@@ -1350,24 +1391,50 @@
 
         function applyAdminPayload(d) {
           state.config = d.config; state.adminServices = d.services || []; state.adminPackages = d.packages || [];
-          state.recentQuotes = d.recentQuotes || []; state.kpis = d.kpis || computeLocalKpis();
+          state.recentQuotes = d.recentQuotes || []; state.auditLogs = d.auditLogs || [];
+          state.kpis = d.kpis || computeLocalKpis();
           state.storage = d.storage; state.hasSheet = Boolean(d.hasSheet);
+          state.usingDefaultPin = Boolean(d.usingDefaultPin);
           syncLocalPublic();
         }
 
         function renderAdminAll() {
           const labels = {
-            sheet: 'Almacenamiento: Google Sheets (Config, Servicios, Paquetes y Cotizaciones).',
+            sheet: 'Almacenamiento: Google Sheets (Config, Servicios, Paquetes, Cotizaciones y LogAdmin).',
             properties: 'Almacenamiento: Propiedades del script (define APP_SHEET_ID para historial e inventario persistente).',
             local: 'Almacenamiento: navegador local (modo vista previa).'
           };
           document.getElementById('adminStorageHint').textContent = labels[state.storage] || labels.local;
+          document.getElementById('defaultPinWarning').classList.toggle('hidden', !state.usingDefaultPin);
           renderAdminKpis();
           renderAdminServicesTable();
           renderAdminPackages();
           populateAdminConfigForm();
           renderAdminQuotes();
+          renderAdminLogs();
           switchAdminTab(state.activeTab);
+        }
+
+        function renderAdminLogs() {
+          const wrap = document.getElementById('adminLogsList');
+          wrap.textContent = '';
+          const logs = state.auditLogs || [];
+          if (!logs.length) {
+            wrap.appendChild(el('div', { class: 'empty-state', text: 'Aún no hay eventos registrados.' }));
+            return;
+          }
+          logs.forEach((entry) => {
+            wrap.appendChild(el('article', { class: 'quote-admin-card', style: 'padding: 0.65rem 0.85rem;' }, [
+              el('div', { style: 'display:flex; justify-content:space-between; align-items:center; gap:0.5rem; flex-wrap:wrap;' }, [
+                el('div', { style: 'display:flex; align-items:center; gap:0.45rem; flex-wrap:wrap;' }, [
+                  el('span', { class: `badge ${entry.ok ? 'badge-ok' : 'badge-out'}`, text: entry.ok ? 'OK' : 'ALERTA' }),
+                  el('strong', { class: 'small', text: entry.event })
+                ]),
+                el('span', { class: 'muted small mono', text: entry.createdAt ? new Date(entry.createdAt).toLocaleString(state.config.locale || 'es-CO') : '' })
+              ]),
+              entry.detail ? el('div', { class: 'muted small', text: entry.detail }) : null
+            ]));
+          });
         }
 
         function renderAdminKpis() {
@@ -1389,7 +1456,7 @@
         function switchAdminTab(tab) {
           state.activeTab = tab;
           document.querySelectorAll('.tab-btn').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
-          ['services', 'packages', 'config', 'quotes', 'backup'].forEach((t) => document.getElementById(`tab-${t}`).classList.toggle('hidden', t !== tab));
+          ['services', 'packages', 'config', 'quotes', 'logs', 'backup'].forEach((t) => document.getElementById(`tab-${t}`).classList.toggle('hidden', t !== tab));
         }
 
         function renderAdminServicesTable() {
@@ -1764,14 +1831,34 @@
           document.getElementById('whatsappQuoteBtn').addEventListener('click', () => openWhatsApp(state.lastQuote));
           document.getElementById('printQuoteBtn').addEventListener('click', () => prepareAndPrint(state.lastQuote));
 
+          document.getElementById('togglePinBtn').addEventListener('click', () => {
+            const inp = document.getElementById('adminPinInput');
+            const btn = document.getElementById('togglePinBtn');
+            const isPass = inp.type === 'password';
+            inp.type = isPass ? 'text' : 'password';
+            btn.textContent = isPass ? 'Ocultar' : 'Ver';
+          });
+
           document.getElementById('adminLoginForm').addEventListener('submit', async (e) => {
             e.preventDefault();
             const status = document.getElementById('adminLoginStatus'); status.textContent = '';
+            const pinVal = document.getElementById('adminPinInput').value.trim();
             try {
-              const res = await gasCall('adminLogin', document.getElementById('adminPinInput').value);
-              state.adminToken = res.token; sessionStorage.setItem('adm_token', res.token);
-              document.getElementById('adminPinInput').value = '';
-              applyAdminPayload(res.data);
+              if (IS_GAS) {
+                const res = await gasCall('adminLogin', pinVal);
+                state.adminToken = res.token; sessionStorage.setItem('adm_token', res.token);
+                document.getElementById('adminPinInput').value = '';
+                applyAdminPayload(res.data);
+              } else {
+                const hash = await sha256HexBrowser(pinVal);
+                if (hash !== DEFAULT_PIN_HASH) {
+                  localAuditLog('LOGIN_FALLIDO', 'Contraseña incorrecta (modo local)', false);
+                  throw new Error('Contraseña de administrador incorrecta.');
+                }
+                state.adminToken = 'local_ok'; sessionStorage.setItem('adm_token', 'local_ok');
+                document.getElementById('adminPinInput').value = '';
+                localAuditLog('LOGIN_EXITOSO', 'Acceso al Panel Admin (modo local)', true);
+              }
               document.getElementById('adminLoginSection').classList.add('hidden');
               document.getElementById('adminDashboard').classList.remove('hidden');
               renderAdminAll(); showToast('Sesión iniciada', 'ok');
@@ -1779,7 +1866,17 @@
           });
           document.getElementById('adminLogoutBtn').addEventListener('click', async () => {
             if (IS_GAS && state.adminToken) { try { await gasCall('adminLogout', state.adminToken); } catch (_e) {} }
+            else if (!IS_GAS) { localAuditLog('LOGOUT', 'Sesión cerrada por el administrador (modo local)', true); }
             state.adminToken = ''; sessionStorage.removeItem('adm_token'); switchMode('client'); showToast('Sesión cerrada', 'ok');
+          });
+          document.getElementById('refreshLogsBtn').addEventListener('click', async () => {
+            if (IS_GAS) {
+              try { const res = await gasCall('adminGetData', state.adminToken); applyAdminPayload(res.data); renderAdminLogs(); showToast('Registro actualizado', 'ok'); }
+              catch (err) { showToast(err.message, 'err'); }
+            } else {
+              state.auditLogs = localLoad(LOCAL_KEYS.auditLog, []);
+              renderAdminLogs(); showToast('Registro actualizado', 'ok');
+            }
           });
           document.querySelectorAll('.tab-btn').forEach((b) => b.addEventListener('click', () => switchAdminTab(b.dataset.tab)));
 
