@@ -28,6 +28,7 @@ const PROPS_KEYS = {
   config: 'APP_CONFIG_JSON',
   services: 'APP_SERVICES_JSON',
   packages: 'APP_PACKAGES_JSON',
+  quotes: 'APP_QUOTES_JSON',
   auditLog: 'APP_AUDIT_LOG_JSON',
   adminPin: 'ADMIN_PIN',
   sheetId: 'APP_SHEET_ID',
@@ -420,6 +421,18 @@ function submitQuote(payload) {
       savedToSheet = true;
     } catch (err) {
       console.error(JSON.stringify({ event: 'quote_sheet_error', quoteId: quoteId, error: String((err && err.message) || err) }));
+    }
+  } else {
+    try {
+      const props = PropertiesService.getScriptProperties();
+      const rawQ = props.getProperty(PROPS_KEYS.quotes);
+      let listQ = [];
+      if (rawQ) { try { listQ = JSON.parse(rawQ); } catch (_e) { listQ = []; } }
+      if (!Array.isArray(listQ)) listQ = [];
+      listQ.unshift(quoteRecord);
+      props.setProperty(PROPS_KEYS.quotes, JSON.stringify(listQ.slice(0, 50)));
+    } catch (err) {
+      console.error(JSON.stringify({ event: 'quote_props_error', quoteId: quoteId, error: String((err && err.message) || err) }));
     }
   }
 
@@ -991,14 +1004,24 @@ function appendQuoteRow_(sheetId, q) {
 }
 
 function loadRecentQuotes_(limit) {
+  const maxItems = limit || 100;
   const sheetId = getConfiguredSheetId_();
-  if (!sheetId) return [];
+  if (!sheetId) {
+    const raw = PropertiesService.getScriptProperties().getProperty(PROPS_KEYS.quotes);
+    if (raw) {
+      try {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) return parsed.slice(0, maxItems);
+      } catch (_e) {}
+    }
+    return [];
+  }
   try {
     const sheet = getOrCreateQuotesSheet_(sheetId);
     const rows = sheet.getDataRange().getValues();
     if (rows.length <= 1) return [];
     const results = [];
-    for (let i = rows.length - 1; i >= 1 && results.length < (limit || 100); i--) {
+    for (let i = rows.length - 1; i >= 1 && results.length < maxItems; i--) {
       const r = rows[i];
       let items = [];
       try { items = JSON.parse(String(r[7] || '[]')); } catch (_e) { items = []; }

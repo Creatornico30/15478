@@ -362,6 +362,13 @@
         background: rgba(54, 214, 168, 0.14); border: 1px solid rgba(54, 214, 168, 0.45);
         color: #9af3d7; font-size: 0.8rem; font-weight: 700;
       }
+      .dash-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.9rem; }
+      .dash-card { padding: 1rem; border-radius: 14px; border: 1px solid var(--line); background: rgba(11,18,32,0.72); display: grid; gap: 0.7rem; align-content: start; }
+      .bar-row { display: grid; gap: 0.28rem; font-size: 0.84rem; }
+      .bar-head { display: flex; justify-content: space-between; gap: 0.5rem; }
+      .bar-track { height: 8px; border-radius: 999px; background: rgba(255,255,255,0.08); overflow: hidden; }
+      .bar-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, var(--brand), var(--brand-2)); transition: width 0.35s ease; }
+      @media (max-width: 780px) { .dash-grid { grid-template-columns: 1fr; } }
     </style>
   </head>
   <body>
@@ -497,6 +504,7 @@
             <button type="button" class="tab-btn" data-tab="packages">Combos / paquetes</button>
             <button type="button" class="tab-btn" data-tab="config">Negocio y medidas</button>
             <button type="button" class="tab-btn" data-tab="quotes">Cotizaciones</button>
+            <button type="button" class="tab-btn" data-tab="dashboard">Dashboard</button>
             <button type="button" class="tab-btn" data-tab="logs">Registro (Log)</button>
             <button type="button" class="tab-btn" data-tab="backup">Respaldo</button>
           </div>
@@ -631,6 +639,18 @@
               </select>
             </div>
             <div id="adminQuotesList" style="display: grid; gap: 0.75rem;"></div>
+          </div>
+
+          <!-- Tab: Dashboard Gerencial -->
+          <div id="tab-dashboard" class="panel hidden" style="display: grid; gap: 1rem;">
+            <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
+              <div>
+                <h3>Dashboard Gerencial</h3>
+                <p class="muted small">Indicadores ejecutivos de conversión, ticket promedio, demanda por servicio y estado comercial.</p>
+              </div>
+              <button type="button" class="btn btn-ghost btn-sm" id="refreshDashBtn">Actualizar</button>
+            </div>
+            <div id="adminDashboardContent" style="display: grid; gap: 1rem;"></div>
           </div>
 
           <!-- Tab: Registro (Log) -->
@@ -1374,7 +1394,15 @@
               const list = localLoad(LOCAL_KEYS.quotes, []); list.unshift(res); localSave(LOCAL_KEYS.quotes, list.slice(0, 100)); state.recentQuotes = list;
             }
             state.lastQuote = Object.assign({ customer: payload.customer }, res);
+            if (IS_GAS) {
+              state.recentQuotes.unshift(state.lastQuote);
+            }
             renderConfirmationBox(state.lastQuote);
+            if (document.getElementById('adminDashboard') && !document.getElementById('adminDashboard').classList.contains('hidden')) {
+              renderAdminKpis();
+              renderAdminQuotes();
+              renderAdminDashboard();
+            }
             statusEl.className = 'status-msg status-ok'; statusEl.textContent = `${res.message} Código: ${res.quoteId}`;
             showToast(`Cotización ${res.quoteId} generada`, 'ok');
           } catch (err) {
@@ -1472,8 +1500,95 @@
           renderAdminPackages();
           populateAdminConfigForm();
           renderAdminQuotes();
+          renderAdminDashboard();
           renderAdminLogs();
           switchAdminTab(state.activeTab);
+        }
+
+        function renderAdminDashboard() {
+          const wrap = document.getElementById('adminDashboardContent');
+          if (!wrap) return;
+          wrap.textContent = '';
+          const quotes = state.recentQuotes || [];
+          const total = quotes.length;
+          let approved = 0, pending = 0, totalVal = 0, approvedVal = 0;
+          const byStatus = { 'Nueva': { c: 0, v: 0 }, 'En revisión': { c: 0, v: 0 }, 'Aprobada': { c: 0, v: 0 }, 'Cancelada': { c: 0, v: 0 } };
+          const byProject = {};
+          const byService = {};
+
+          quotes.forEach((q) => {
+            const val = Number((q.totals && q.totals.total) || 0);
+            const st = byStatus[q.status] ? q.status : 'Nueva';
+            totalVal = round(totalVal + val, 2);
+            byStatus[st].c += 1;
+            byStatus[st].v = round(byStatus[st].v + val, 2);
+            if (st === 'Aprobada') { approved += 1; approvedVal = round(approvedVal + val, 2); }
+            if (st === 'Nueva' || st === 'En revisión') pending += 1;
+
+            const pt = (q.customer && q.customer.espacio) || 'Sin definir';
+            if (!byProject[pt]) byProject[pt] = { c: 0, v: 0 };
+            byProject[pt].c += 1;
+            byProject[pt].v = round(byProject[pt].v + val, 2);
+
+            (q.items || []).forEach((it) => {
+              const key = it.name || it.id;
+              if (!byService[key]) byService[key] = { qty: 0, unit: it.unit || '', count: 0, total: 0 };
+              byService[key].qty = round(byService[key].qty + Number(it.qty || 0), 2);
+              byService[key].count += 1;
+              byService[key].total = round(byService[key].total + Number(it.lineTotal || 0), 2);
+            });
+          });
+
+          const convRate = total > 0 ? round((approved / total) * 100, 1) : 0;
+          const avgTicket = total > 0 ? round(totalVal / total, 2) : 0;
+
+          wrap.appendChild(el('div', { class: 'kpi-grid', style: 'grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));' }, [
+            el('div', { class: 'kpi-card' }, [el('span', { class: 'kpi-label', text: 'Tasa de conversión' }), el('strong', { class: 'kpi-val', text: `${convRate}%` }), el('span', { class: 'muted small', text: `${approved} de ${total} aprobadas` })]),
+            el('div', { class: 'kpi-card' }, [el('span', { class: 'kpi-label', text: 'Ticket promedio' }), el('strong', { class: 'kpi-val', text: formatMoney(avgTicket) }), el('span', { class: 'muted small', text: 'Promedio por cotización' })]),
+            el('div', { class: 'kpi-card' }, [el('span', { class: 'kpi-label', text: 'Pendientes por gestión' }), el('strong', { class: 'kpi-val', text: String(pending) }), el('span', { class: 'muted small', text: 'Nuevas o en revisión' })]),
+            el('div', { class: 'kpi-card' }, [el('span', { class: 'kpi-label', text: 'Ingresos aprobados' }), el('strong', { class: 'kpi-val', text: formatMoney(approvedVal) }), el('span', { class: 'muted small', text: `De ${formatMoney(totalVal)} cotizados` })])
+          ]));
+
+          const statusCard = el('div', { class: 'dash-card' }, [el('h4', { text: 'Distribución por estado' })]);
+          Object.entries(byStatus).forEach(([st, d]) => {
+            const pct = total > 0 ? Math.round((d.c / total) * 100) : 0;
+            statusCard.appendChild(el('div', { class: 'bar-row' }, [
+              el('div', { class: 'bar-head' }, [el('span', { text: `${st} (${d.c})` }), el('span', { class: 'mono', text: `${formatMoney(d.v)} · ${pct}%` })]),
+              el('div', { class: 'bar-track' }, el('div', { class: 'bar-fill', style: `width:${pct}%` }))
+            ]));
+          });
+
+          const projCard = el('div', { class: 'dash-card' }, [el('h4', { text: 'Cotizaciones por tipo de proyecto' })]);
+          const projEntries = Object.entries(byProject).sort((a, b) => b[1].v - a[1].v);
+          if (!projEntries.length) {
+            projCard.appendChild(el('p', { class: 'muted small', text: 'Sin datos suficientes aún.' }));
+          } else {
+            projEntries.forEach(([pt, d]) => {
+              const pct = total > 0 ? Math.round((d.c / total) * 100) : 0;
+              projCard.appendChild(el('div', { class: 'bar-row' }, [
+                el('div', { class: 'bar-head' }, [el('span', { text: `${pt} (${d.c})` }), el('span', { class: 'mono', text: `${formatMoney(d.v)} · ${pct}%` })]),
+                el('div', { class: 'bar-track' }, el('div', { class: 'bar-fill', style: `width:${pct}%` }))
+              ]));
+            });
+          }
+
+          wrap.appendChild(el('div', { class: 'dash-grid' }, [statusCard, projCard]));
+
+          const topCard = el('div', { class: 'dash-card' }, [el('h4', { text: 'Top servicios más cotizados' })]);
+          const topList = Object.entries(byService).sort((a, b) => b[1].total - a[1].total).slice(0, 6);
+          if (!topList.length) {
+            topCard.appendChild(el('p', { class: 'muted small', text: 'Aún no hay servicios cotizados.' }));
+          } else {
+            const maxSrv = topList[0][1].total || 1;
+            topList.forEach(([name, d]) => {
+              const pct = Math.max(4, Math.round((d.total / maxSrv) * 100));
+              topCard.appendChild(el('div', { class: 'bar-row' }, [
+                el('div', { class: 'bar-head' }, [el('span', { text: `${name} (${d.qty} ${d.unit} en ${d.count} cot.)` }), el('span', { class: 'mono', text: formatMoney(d.total) })]),
+                el('div', { class: 'bar-track' }, el('div', { class: 'bar-fill', style: `width:${pct}%` }))
+              ]));
+            });
+          }
+          wrap.appendChild(topCard);
         }
 
         function renderAdminLogs() {
@@ -1517,7 +1632,13 @@
         function switchAdminTab(tab) {
           state.activeTab = tab;
           document.querySelectorAll('.tab-btn').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
-          ['services', 'packages', 'config', 'quotes', 'logs', 'backup'].forEach((t) => document.getElementById(`tab-${t}`).classList.toggle('hidden', t !== tab));
+          ['services', 'packages', 'config', 'quotes', 'dashboard', 'logs', 'backup'].forEach((t) => document.getElementById(`tab-${t}`).classList.toggle('hidden', t !== tab));
+          if (!IS_GAS && (tab === 'quotes' || tab === 'dashboard')) {
+            state.recentQuotes = localLoad(LOCAL_KEYS.quotes, []);
+            renderAdminKpis();
+            if (tab === 'quotes') renderAdminQuotes();
+            if (tab === 'dashboard') renderAdminDashboard();
+          }
         }
 
         function renderAdminServicesTable() {
@@ -1792,7 +1913,6 @@
         function renderAdminQuotes() {
           const wrap = document.getElementById('adminQuotesList');
           wrap.textContent = '';
-          if (IS_GAS && !state.hasSheet) { wrap.appendChild(el('div', { class: 'empty-state', text: 'Configura APP_SHEET_ID en Google Apps Script para guardar el historial y descontar stock automáticamente.' })); return; }
           if (!state.recentQuotes.length) { wrap.appendChild(el('div', { class: 'empty-state', text: 'Aún no hay cotizaciones registradas.' })); return; }
 
           const qText = state.quoteSearch.trim().toLowerCase();
@@ -2003,7 +2123,11 @@
           });
           document.getElementById('refreshQuotesBtn').addEventListener('click', async () => {
             if (IS_GAS) { try { const res = await gasCall('adminGetData', state.adminToken); applyAdminPayload(res.data); renderAdminAll(); showToast('Actualizado', 'ok'); } catch (err) { showToast(err.message, 'err'); } }
-            else { state.recentQuotes = localLoad(LOCAL_KEYS.quotes, []); renderAdminQuotes(); renderAdminKpis(); showToast('Actualizado', 'ok'); }
+            else { state.recentQuotes = localLoad(LOCAL_KEYS.quotes, []); renderAdminQuotes(); renderAdminDashboard(); renderAdminKpis(); showToast('Actualizado', 'ok'); }
+          });
+          document.getElementById('refreshDashBtn').addEventListener('click', async () => {
+            if (IS_GAS) { try { const res = await gasCall('adminGetData', state.adminToken); applyAdminPayload(res.data); renderAdminAll(); showToast('Dashboard actualizado', 'ok'); } catch (err) { showToast(err.message, 'err'); } }
+            else { state.recentQuotes = localLoad(LOCAL_KEYS.quotes, []); renderAdminDashboard(); renderAdminKpis(); showToast('Dashboard actualizado', 'ok'); }
           });
           document.getElementById('exportJsonBtn').addEventListener('click', handleExportJson);
           document.getElementById('importJsonInput').addEventListener('change', handleImportJson);
