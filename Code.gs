@@ -20,18 +20,23 @@ const SHEET_TABS = {
   config: 'Config',
   services: 'Servicios',
   packages: 'Paquetes',
-  quotes: 'Cotizaciones'
+  quotes: 'Cotizaciones',
+  auditLog: 'LogAdmin'
 };
 
 const PROPS_KEYS = {
   config: 'APP_CONFIG_JSON',
   services: 'APP_SERVICES_JSON',
   packages: 'APP_PACKAGES_JSON',
+  auditLog: 'APP_AUDIT_LOG_JSON',
   adminPin: 'ADMIN_PIN',
   sheetId: 'APP_SHEET_ID',
   legacySheetId: 'QUOTE_SHEET_ID',
   notifyEmail: 'NOTIFICATION_EMAIL'
 };
+
+// Hash SHA-256 de la clave inicial solicitada (si defines ADMIN_PIN en Propiedades del script, esa tiene prioridad).
+const DEFAULT_ADMIN_PIN_HASH = 'a8476735b37a541a38402a2e7037c79e2d217fe9780e5e34347156ef61eff42b';
 
 const QUOTE_STATUSES = ['Nueva', 'En revisión', 'Aprobada', 'Cancelada'];
 const ALLOWED_CURRENCIES = {
@@ -220,7 +225,7 @@ function getPublicState() {
     packages: packages,
     mode: 'gas',
     storage: getStorageMode_(),
-    adminConfigured: Boolean(getConfiguredAdminPin_())
+    adminConfigured: true
   };
 }
 
@@ -464,26 +469,29 @@ function submitQuote(payload) {
 
 function adminLogin(pin) {
   const configuredPin = getConfiguredAdminPin_();
-  if (!configuredPin) {
-    throw new Error('El administrador aún no ha configurado la propiedad ADMIN_PIN en Google Apps Script.');
-  }
-
   const cache = CacheService.getScriptCache();
   const failKey = 'admin_login_fails';
   const fails = Number(cache.get(failKey) || 0);
   if (fails >= LOGIN_FAIL_LIMIT) {
+    appendAuditLog_('LOGIN_BLOQUEADO', 'Límite de intentos fallidos alcanzado', false);
     throw new Error('Demasiados intentos fallidos. Espera 5 minutos antes de volver a intentar.');
   }
 
   const provided = String(pin == null ? '' : pin).trim();
-  if (!constantTimeEqual_(provided, configuredPin)) {
+  const valid = configuredPin
+    ? constantTimeEqual_(provided, configuredPin)
+    : constantTimeEqual_(sha256Hex_(provided), DEFAULT_ADMIN_PIN_HASH);
+
+  if (!valid) {
     cache.put(failKey, String(fails + 1), LOGIN_LOCK_SECONDS);
-    throw new Error('Clave de administrador incorrecta.');
+    appendAuditLog_('LOGIN_FALLIDO', 'Contraseña incorrecta (intento ' + (fails + 1) + ')', false);
+    throw new Error('Contraseña de administrador incorrecta.');
   }
 
   cache.remove(failKey);
   const token = Utilities.getUuid() + '-' + Utilities.getUuid().slice(0, 8);
   cache.put('adm_' + token, '1', ADMIN_TOKEN_TTL_SECONDS);
+  appendAuditLog_('LOGIN_EXITOSO', configuredPin ? 'Acceso con ADMIN_PIN' : 'Acceso con clave inicial', true);
 
   return {
     ok: true,
@@ -494,7 +502,10 @@ function adminLogin(pin) {
 
 function adminLogout(token) {
   const cleanToken = sanitizeLine_(token, 120);
-  if (cleanToken) CacheService.getScriptCache().remove('adm_' + cleanToken);
+  if (cleanToken) {
+    CacheService.getScriptCache().remove('adm_' + cleanToken);
+    appendAuditLog_('LOGOUT', 'Sesión cerrada por el administrador', true);
+  }
   return { ok: true };
 }
 
@@ -508,6 +519,7 @@ function adminSaveConfig(token, input) {
   return withLock_(function () {
     const clean = normalizeConfig_(input);
     saveConfig_(clean);
+    appendAuditLog_('CONFIG_ACTUALIZADA', 'Marca: ' + clean.brandName + ' · Moneda: ' + clean.currencyCode, true);
     return { ok: true, config: clean, message: 'Configuración guardada correctamente.' };
   });
 }
@@ -521,6 +533,7 @@ function adminSaveService(token, input) {
     if (existingIdx >= 0) services[existingIdx] = clean;
     else services.push(clean);
     saveServices_(services);
+    appendAuditLog_(existingIdx >= 0 ? 'SERVICIO_EDITADO' : 'SERVICIO_CREADO', clean.id + ' · ' + clean.name, true);
     return {
       ok: true,
       service: clean,
@@ -540,6 +553,7 @@ function adminDeleteService(token, serviceId) {
       throw new Error('No se encontró el servicio especificado.');
     }
     saveServices_(next);
+    appendAuditLog_('SERVICIO_ELIMINADO', id, true);
     return { ok: true, services: next, message: 'Servicio eliminado.' };
   });
 }
@@ -556,6 +570,7 @@ function adminSavePackage(token, input) {
     if (idx >= 0) packages[idx] = clean;
     else packages.push(clean);
     savePackages_(packages);
+    appendAuditLog_(idx >= 0 ? 'COMBO_EDITADO' : 'COMBO_CREADO', clean.id + ' · ' + clean.name, true);
     return {
       ok: true,
       package: clean,
@@ -575,6 +590,7 @@ function adminDeletePackage(token, packageId) {
       throw new Error('No se encontró el combo especificado.');
     }
     savePackages_(next);
+    appendAuditLog_('COMBO_ELIMINADO', id, true);
     return { ok: true, packages: next, message: 'Combo eliminado.' };
   });
 }
@@ -586,6 +602,7 @@ function adminResetCatalog(token) {
     const packages = JSON.parse(JSON.stringify(DEFAULT_PACKAGES));
     saveServices_(services);
     savePackages_(packages);
+    appendAuditLog_('CATALOGO_RESTAURADO', 'Catálogo y combos de ejemplo restaurados', true);
     return { ok: true, services: services, packages: packages, message: 'Catálogo y combos de ejemplo restaurados.' };
   });
 }
@@ -624,6 +641,7 @@ function adminImportData(token, payload) {
       });
       savePackages_(pkgs);
     }
+    appendAuditLog_('DATOS_IMPORTADOS', 'Importación JSON aplicada', true);
     return { ok: true, data: buildAdminPayload_(), message: 'Datos importados correctamente.' };
   });
 }
@@ -722,10 +740,12 @@ function buildAdminPayload_() {
     services: services,
     packages: packages,
     recentQuotes: recentQuotes,
+    auditLogs: loadAuditLogs_(100),
     kpis: kpis,
     storage: getStorageMode_(),
     hasSheet: Boolean(getConfiguredSheetId_()),
-    hasEmail: Boolean(PropertiesService.getScriptProperties().getProperty(PROPS_KEYS.notifyEmail))
+    hasEmail: Boolean(PropertiesService.getScriptProperties().getProperty(PROPS_KEYS.notifyEmail)),
+    usingDefaultPin: !getConfiguredAdminPin_()
   };
 }
 
@@ -1052,6 +1072,84 @@ function getOrCreateQuotesSheet_(sheetId) {
     ]);
   }
   return sheet;
+}
+
+function getOrCreateAuditLogSheet_(sheetId) {
+  const ss = SpreadsheetApp.openById(sheetId);
+  let sheet = ss.getSheetByName(SHEET_TABS.auditLog);
+  if (!sheet) {
+    sheet = ss.insertSheet(SHEET_TABS.auditLog);
+    sheet.appendRow(['Fecha (ISO)', 'Evento', 'Detalle', 'Resultado']);
+  }
+  return sheet;
+}
+
+function appendAuditLog_(eventName, detail, ok) {
+  const entry = {
+    createdAt: new Date().toISOString(),
+    event: sanitizeLine_(eventName, 60),
+    detail: sanitizeLine_(detail, 240),
+    ok: ok !== false
+  };
+  const sheetId = getConfiguredSheetId_();
+  if (sheetId) {
+    try {
+      const sheet = getOrCreateAuditLogSheet_(sheetId);
+      sheet.appendRow([
+        sanitizeForSheet_(entry.createdAt),
+        sanitizeForSheet_(entry.event),
+        sanitizeForSheet_(entry.detail),
+        entry.ok ? 'OK' : 'ERROR'
+      ]);
+      return;
+    } catch (err) {
+      console.error(JSON.stringify({ event: 'audit_log_sheet_error', error: String((err && err.message) || err) }));
+    }
+  }
+  try {
+    const props = PropertiesService.getScriptProperties();
+    const raw = props.getProperty(PROPS_KEYS.auditLog);
+    let list = [];
+    if (raw) {
+      try { list = JSON.parse(raw); } catch (_e) { list = []; }
+    }
+    if (!Array.isArray(list)) list = [];
+    list.unshift(entry);
+    props.setProperty(PROPS_KEYS.auditLog, JSON.stringify(list.slice(0, 80)));
+  } catch (err) {
+    console.error(JSON.stringify({ event: 'audit_log_props_error', error: String((err && err.message) || err) }));
+  }
+}
+
+function loadAuditLogs_(limit) {
+  const maxItems = limit || 100;
+  const sheetId = getConfiguredSheetId_();
+  if (sheetId) {
+    try {
+      const sheet = getOrCreateAuditLogSheet_(sheetId);
+      const rows = sheet.getDataRange().getValues();
+      const out = [];
+      for (let i = rows.length - 1; i >= 1 && out.length < maxItems; i--) {
+        out.push({
+          createdAt: String(rows[i][0] || ''),
+          event: String(rows[i][1] || ''),
+          detail: String(rows[i][2] || ''),
+          ok: String(rows[i][3] || '').toUpperCase() !== 'ERROR'
+        });
+      }
+      return out;
+    } catch (err) {
+      console.error(JSON.stringify({ event: 'load_audit_sheet_error', error: String((err && err.message) || err) }));
+    }
+  }
+  const raw = PropertiesService.getScriptProperties().getProperty(PROPS_KEYS.auditLog);
+  if (raw) {
+    try {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) return parsed.slice(0, maxItems);
+    } catch (_e) {}
+  }
+  return [];
 }
 
 function sendQuoteEmail_(recipient, config, q) {
