@@ -658,6 +658,9 @@
                 <option value="Nueva">Nueva</option>
                 <option value="En revisión">En revisión</option>
                 <option value="Aprobada">Aprobada</option>
+                <option value="En obra">En obra</option>
+                <option value="Ejecutado">Ejecutado</option>
+                <option value="Entregado">Entregado</option>
                 <option value="Cancelada">Cancelada</option>
               </select>
             </div>
@@ -788,6 +791,77 @@
       </div>
     </div>
 
+    <!-- Modal Gestión de Obra y Cierre -->
+    <div id="workModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="workModalTitle">
+      <div class="modal" style="width: min(740px, 100%);">
+        <div class="modal-head">
+          <div>
+            <h3 id="workModalTitle">Gestión de Obra y Cierre</h3>
+            <p class="muted small" id="workModalSub"></p>
+          </div>
+          <button type="button" class="icon-x" id="closeWorkModalBtn" aria-label="Cerrar">×</button>
+        </div>
+        <form id="workForm" class="form-grid">
+          <input type="hidden" id="workQuoteId" />
+          <div class="form-grid-2">
+            <label>
+              Estado de avance
+              <select id="workStatusSelect"></select>
+            </label>
+            <label>
+              Costo real de obra (materiales + mano de obra)
+              <input type="number" id="workActualCost" min="0" step="0.01" value="0" />
+            </label>
+          </div>
+
+          <div class="panel" style="background: rgba(11,18,32,0.6); box-shadow: none; padding: 0.8rem; display: grid; gap: 0.55rem;">
+            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem;">
+              <strong class="small">Novedades en obra (adicionales, daños, cambios, aumentos)</strong>
+            </div>
+            <div class="form-grid-2">
+              <select id="noveltyType">
+                <option value="Adicional cliente">Adicional solicitado por cliente</option>
+                <option value="Aumento de valor">Aumento de valor / ajuste</option>
+                <option value="Daño / imprevisto">Daño o imprevisto en obra</option>
+                <option value="Cambio de material">Cambio de material</option>
+                <option value="Observación técnica">Observación técnica</option>
+              </select>
+              <input type="number" id="noveltyAmount" step="0.01" placeholder="Valor (+/-) ej: 150000" />
+            </div>
+            <div style="display: flex; gap: 0.45rem;">
+              <input type="text" id="noveltyNote" placeholder="Describe la novedad u observación..." style="flex: 1;" />
+              <button type="button" class="btn btn-primary btn-sm" id="addNoveltyBtn">+ Agregar</button>
+            </div>
+            <div id="workNoveltiesList" style="display: grid; gap: 0.4rem;"></div>
+          </div>
+
+          <div class="kpi-grid" id="workProfitSummary" style="grid-template-columns: repeat(4, minmax(0, 1fr));"></div>
+
+          <div style="border-top: 1px solid var(--line); padding-top: 0.65rem; display: grid; gap: 0.5rem;">
+            <strong class="small">Fotos de cierre (opcional: Antes y Después)</strong>
+            <div class="form-grid-2">
+              <label>Foto ANTES (opcional) <input type="file" id="photoBeforeInput" accept="image/*" /></label>
+              <label>Foto DESPUÉS (opcional) <input type="file" id="photoAfterInput" accept="image/*" /></label>
+            </div>
+            <div id="workPhotosPreview" style="display: flex; gap: 0.75rem; flex-wrap: wrap;"></div>
+          </div>
+
+          <label>
+            Conclusión de obra y nota de entrega
+            <textarea id="workClosureNote" rows="2" placeholder="Ej: Obra ejecutada según especificaciones, limpieza final realizada y garantía activa."></textarea>
+          </label>
+
+          <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem;">
+            <button type="button" class="btn btn-secondary" id="sendClosureWhatsappBtn">Enviar cierre y agradecimiento (WhatsApp)</button>
+            <div style="display: flex; gap: 0.45rem;">
+              <button type="button" class="btn btn-ghost" id="cancelWorkModalBtn">Cancelar</button>
+              <button type="submit" class="btn btn-primary" id="saveWorkBtn">Guardar gestión</button>
+            </div>
+          </div>
+        </form>
+      </div>
+    </div>
+
     <div id="printArea"></div>
     <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
@@ -890,7 +964,7 @@
         ];
 
         const CURRENCY_LOCALES = { COP: 'es-CO', USD: 'es-US', MXN: 'es-MX', EUR: 'es-ES', PEN: 'es-PE', CLP: 'es-CL', ARS: 'es-AR' };
-        const QUOTE_STATUSES = ['Nueva', 'En revisión', 'Aprobada', 'Cancelada'];
+        const QUOTE_STATUSES = ['Nueva', 'En revisión', 'Aprobada', 'En obra', 'Ejecutado', 'Entregado', 'Cancelada'];
 
         const state = {
           config: clone(DEFAULT_LOCAL_CONFIG),
@@ -920,7 +994,10 @@
           editUnits: [],
           editProjectTypes: [],
           editTiers: [],
-          editPkgItems: []
+          editPkgItems: [],
+          editWorkQuote: null,
+          editWorkNovelties: [],
+          editWorkPhotos: { before: null, after: null }
         };
 
         /* ---------- Helpers ---------- */
@@ -1604,24 +1681,46 @@
           wrap.textContent = '';
           const quotes = state.recentQuotes || [];
           const total = quotes.length;
-          let approved = 0, pending = 0, totalVal = 0, approvedVal = 0;
-          const byStatus = { 'Nueva': { c: 0, v: 0 }, 'En revisión': { c: 0, v: 0 }, 'Aprobada': { c: 0, v: 0 }, 'Cancelada': { c: 0, v: 0 } };
+          let approved = 0, inWork = 0, delivered = 0, pending = 0, totalVal = 0, approvedVal = 0, totalProfit = 0;
+          const byStatus = { 'Nueva': { c: 0, v: 0 }, 'En revisión': { c: 0, v: 0 }, 'Aprobada': { c: 0, v: 0 }, 'En obra': { c: 0, v: 0 }, 'Ejecutado': { c: 0, v: 0 }, 'Entregado': { c: 0, v: 0 }, 'Cancelada': { c: 0, v: 0 } };
           const byProject = {};
           const byService = {};
+          const noCostInWork = [];
+          const pendingClosure = [];
+          const pendingFollowup = [];
 
           quotes.forEach((q) => {
-            const val = Number((q.totals && q.totals.total) || 0);
+            const baseVal = Number((q.totals && q.totals.total) || 0);
+            const finalVal = q.finalTotal !== undefined ? Number(q.finalTotal) : round(baseVal + Number(q.extrasTotal || 0), 2);
+            const cost = Number(q.actualCost || 0);
+            const profit = q.profit !== undefined ? Number(q.profit) : round(finalVal - cost, 2);
             const st = byStatus[q.status] ? q.status : 'Nueva';
-            totalVal = round(totalVal + val, 2);
+
+            totalVal = round(totalVal + finalVal, 2);
             byStatus[st].c += 1;
-            byStatus[st].v = round(byStatus[st].v + val, 2);
-            if (st === 'Aprobada') { approved += 1; approvedVal = round(approvedVal + val, 2); }
-            if (st === 'Nueva' || st === 'En revisión') pending += 1;
+            byStatus[st].v = round(byStatus[st].v + finalVal, 2);
+            if (['Aprobada', 'En obra', 'Ejecutado', 'Entregado'].includes(st)) {
+              approved += 1;
+              approvedVal = round(approvedVal + finalVal, 2);
+              totalProfit = round(totalProfit + profit, 2);
+            }
+            if (st === 'En obra') {
+              inWork += 1;
+              if (cost <= 0) noCostInWork.push(q.quoteId);
+            }
+            if (st === 'Ejecutado' || st === 'Entregado') {
+              delivered += 1;
+              if (!q.closureSent) pendingClosure.push(q.quoteId);
+            }
+            if (st === 'Nueva' || st === 'En revisión') {
+              pending += 1;
+              pendingFollowup.push(q.quoteId);
+            }
 
             const pt = (q.customer && q.customer.espacio) || 'Sin definir';
             if (!byProject[pt]) byProject[pt] = { c: 0, v: 0 };
             byProject[pt].c += 1;
-            byProject[pt].v = round(byProject[pt].v + val, 2);
+            byProject[pt].v = round(byProject[pt].v + finalVal, 2);
 
             (q.items || []).forEach((it) => {
               const key = it.name || it.id;
@@ -1634,13 +1733,30 @@
 
           const convRate = total > 0 ? round((approved / total) * 100, 1) : 0;
           const avgTicket = total > 0 ? round(totalVal / total, 2) : 0;
+          const avgMargin = approvedVal > 0 ? round((totalProfit / approvedVal) * 100, 1) : 0;
 
-          wrap.appendChild(el('div', { class: 'kpi-grid', style: 'grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));' }, [
-            el('div', { class: 'kpi-card' }, [el('span', { class: 'kpi-label', text: 'Tasa de conversión' }), el('strong', { class: 'kpi-val', text: `${convRate}%` }), el('span', { class: 'muted small', text: `${approved} de ${total} aprobadas` })]),
-            el('div', { class: 'kpi-card' }, [el('span', { class: 'kpi-label', text: 'Ticket promedio' }), el('strong', { class: 'kpi-val', text: formatMoney(avgTicket) }), el('span', { class: 'muted small', text: 'Promedio por cotización' })]),
-            el('div', { class: 'kpi-card' }, [el('span', { class: 'kpi-label', text: 'Pendientes por gestión' }), el('strong', { class: 'kpi-val', text: String(pending) }), el('span', { class: 'muted small', text: 'Nuevas o en revisión' })]),
-            el('div', { class: 'kpi-card' }, [el('span', { class: 'kpi-label', text: 'Ingresos aprobados' }), el('strong', { class: 'kpi-val', text: formatMoney(approvedVal) }), el('span', { class: 'muted small', text: `De ${formatMoney(totalVal)} cotizados` })])
+          wrap.appendChild(el('div', { class: 'kpi-grid', style: 'grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));' }, [
+            el('div', { class: 'kpi-card' }, [el('span', { class: 'kpi-label', text: 'Tasa de conversión' }), el('strong', { class: 'kpi-val', text: `${convRate}%` }), el('span', { class: 'muted small', text: `${approved} de ${total} cerradas` })]),
+            el('div', { class: 'kpi-card' }, [el('span', { class: 'kpi-label', text: 'En obra / Entregadas' }), el('strong', { class: 'kpi-val', text: `${inWork} / ${delivered}` }), el('span', { class: 'muted small', text: `${pending} por aprobar` })]),
+            el('div', { class: 'kpi-card' }, [el('span', { class: 'kpi-label', text: 'Ticket promedio' }), el('strong', { class: 'kpi-val', text: formatMoney(avgTicket) }), el('span', { class: 'muted small', text: 'Por cotización' })]),
+            el('div', { class: 'kpi-card' }, [el('span', { class: 'kpi-label', text: 'Ganancia neta' }), el('strong', { class: 'kpi-val', style: 'color: var(--brand-2);', text: formatMoney(totalProfit) }), el('span', { class: 'muted small', text: `Margen prom: ${avgMargin}%` })])
           ]));
+
+          // Acciones recomendadas
+          const actions = [];
+          if (pendingFollowup.length) actions.push({ badge: 'Seguimiento', cls: 'badge-warn', text: `Tienes ${pendingFollowup.length} cotización(es) pendientes de aprobación (${pendingFollowup.slice(0, 3).join(', ')}). Contáctalas por WhatsApp.` });
+          if (noCostInWork.length) actions.push({ badge: 'Control de costos', cls: 'badge-warn', text: `${noCostInWork.length} obra(s) en ejecución aún no tienen costo real registrado (${noCostInWork.slice(0, 3).join(', ')}).` });
+          if (pendingClosure.length) actions.push({ badge: 'Cierre pendiente', cls: 'badge-ok', text: `${pendingClosure.length} obra(s) ejecutadas/entregadas esperan envío de agradecimiento y cierre al cliente.` });
+          const lowStock = (state.adminServices || []).filter((s) => s.active && state.config.trackStock && s.stock !== null && s.stock <= s.minQty * 5);
+          if (lowStock.length) actions.push({ badge: 'Inventario bajo', cls: 'badge-out', text: `${lowStock.length} servicio(s) con stock bajo: ${lowStock.map((s) => s.name).slice(0, 3).join(', ')}.` });
+          if (!actions.length) actions.push({ badge: 'Al día', cls: 'badge-ok', text: 'No hay alertas operativas pendientes. Todo tu flujo comercial y de obra está al día.' });
+
+          const actCard = el('div', { class: 'dash-card' }, [el('h4', { text: 'Acciones recomendadas' })]);
+          actions.forEach((a) => actCard.appendChild(el('div', { style: 'display:flex; gap:0.5rem; align-items:flex-start;' }, [
+            el('span', { class: `badge ${a.cls}`, text: a.badge }),
+            el('span', { class: 'small', text: a.text })
+          ])));
+          wrap.appendChild(actCard);
 
           const statusCard = el('div', { class: 'dash-card' }, [el('h4', { text: 'Distribución por estado' })]);
           Object.entries(byStatus).forEach(([st, d]) => {
@@ -1682,6 +1798,36 @@
             });
           }
           wrap.appendChild(topCard);
+
+          // Ganancias por proyecto / cotización
+          const profitCard = el('div', { class: 'dash-card' }, [el('h4', { text: 'Ganancias por proyecto / cotización' })]);
+          if (!quotes.length) {
+            profitCard.appendChild(el('p', { class: 'muted small', text: 'Aún no hay proyectos registrados.' }));
+          } else {
+            const tbl = el('table', {}, [
+              el('thead', {}, el('tr', {}, ['Código', 'Cliente', 'Estado', 'Cotizado', 'Adicionales', 'Costo real', 'Ganancia', 'Margen'].map((h) => el('th', { text: h })))),
+              el('tbody', {}, quotes.slice(0, 20).map((q) => {
+                const baseVal = Number((q.totals && q.totals.total) || 0);
+                const extras = Number(q.extrasTotal || 0);
+                const finalVal = q.finalTotal !== undefined ? Number(q.finalTotal) : round(baseVal + extras, 2);
+                const cost = Number(q.actualCost || 0);
+                const profit = q.profit !== undefined ? Number(q.profit) : round(finalVal - cost, 2);
+                const margin = finalVal > 0 ? round((profit / finalVal) * 100, 1) : 0;
+                return el('tr', {}, [
+                  el('td', { class: 'mono', text: q.quoteId }),
+                  el('td', { text: (q.customer && q.customer.nombre) || '—' }),
+                  el('td', {}, el('span', { class: `badge ${['Aprobada', 'En obra', 'Ejecutado', 'Entregado'].includes(q.status) ? 'badge-ok' : ''}`, text: q.status })),
+                  el('td', { class: 'mono', text: formatMoney(baseVal) }),
+                  el('td', { class: 'mono', text: extras !== 0 ? formatMoney(extras) : '—' }),
+                  el('td', { class: 'mono', text: cost > 0 ? formatMoney(cost) : '—' }),
+                  el('td', { class: 'mono', style: `font-weight:700; color:${profit >= 0 ? 'var(--brand-2)' : 'var(--danger)'};`, text: formatMoney(profit) }),
+                  el('td', { class: 'mono', text: `${margin}%` })
+                ]);
+              }))
+            ]);
+            profitCard.appendChild(el('div', { class: 'table-wrap' }, tbl));
+          }
+          wrap.appendChild(profitCard);
         }
 
         function renderAdminLogs() {
@@ -2069,12 +2215,14 @@
                   el('div', { class: 'muted small', text: `${new Date(q.createdAt).toLocaleString(state.config.locale || 'es-CO')} · ${q.customer.espacio || ''} · ${q.customer.telefono || ''} · ${q.customer.correo || ''}` })
                 ]),
                 el('div', { style: 'display:flex; gap:0.45rem; align-items:center; flex-wrap:wrap;' }, [
-                  el('strong', { class: 'mono', text: formatMoney(q.totals.total) }),
+                  el('strong', { class: 'mono', text: formatMoney(q.finalTotal !== undefined ? q.finalTotal : q.totals.total) }),
                   sel,
-                  cliPhone ? el('a', { class: 'btn btn-secondary btn-sm', href: `https://wa.me/${cliPhone}?text=${encodeURIComponent(`Hola ${q.customer.nombre}, te escribimos de ${state.config.brandName} respecto a tu cotización ${q.quoteId} por ${formatMoney(q.totals.total)}.`)}`, target: '_blank', rel: 'noopener noreferrer', text: 'WhatsApp' }) : null
+                  el('button', { type: 'button', class: 'btn btn-primary btn-sm', text: 'Gestión de obra', onclick: () => openWorkModal(q) }),
+                  cliPhone ? el('a', { class: 'btn btn-secondary btn-sm', href: `https://wa.me/${cliPhone}?text=${encodeURIComponent(`Hola ${q.customer.nombre}, te escribimos de ${state.config.brandName} respecto a tu cotización ${q.quoteId} por ${formatMoney(q.finalTotal !== undefined ? q.finalTotal : q.totals.total)}.`)}`, target: '_blank', rel: 'noopener noreferrer', text: 'WhatsApp' }) : null
                 ])
               ]),
               el('div', { class: 'small muted', text: (q.items || []).map((i) => `${i.name} (${i.qty} ${i.unit})`).join(' · ') }),
+              (q.novelties && q.novelties.length) || q.actualCost > 0 ? el('div', { class: 'small', style: 'color:#b7f6e2;', text: `Novedades: ${(q.novelties || []).length} (${formatMoney(q.extrasTotal || 0)}) · Costo real: ${formatMoney(q.actualCost || 0)} · Ganancia: ${formatMoney(q.profit !== undefined ? q.profit : ((q.finalTotal || q.totals.total) - (q.actualCost || 0)))}` }) : null,
               q.customer.notas ? el('div', { class: 'small', text: `Notas: ${q.customer.notas}` }) : null
             ]));
           });
@@ -2261,6 +2409,177 @@
           document.getElementById('exportJsonBtn').addEventListener('click', handleExportJson);
           document.getElementById('importJsonInput').addEventListener('change', handleImportJson);
           document.getElementById('resetCatalogBtn').addEventListener('click', handleResetCatalog);
+
+          document.getElementById('closeWorkModalBtn').addEventListener('click', () => document.getElementById('workModal').classList.add('hidden'));
+          document.getElementById('cancelWorkModalBtn').addEventListener('click', () => document.getElementById('workModal').classList.add('hidden'));
+          document.getElementById('workModal').addEventListener('click', (e) => { if (e.target.id === 'workModal') e.currentTarget.classList.add('hidden'); });
+          document.getElementById('workActualCost').addEventListener('input', renderWorkProfitSummary);
+          document.getElementById('addNoveltyBtn').addEventListener('click', () => {
+            const type = document.getElementById('noveltyType').value;
+            const amount = Number(document.getElementById('noveltyAmount').value) || 0;
+            const note = document.getElementById('noveltyNote').value.trim();
+            if (!note && amount === 0) { showToast('Escribe una descripción o valor para la novedad.', 'err'); return; }
+            state.editWorkNovelties.push({ id: 'NOV-' + Math.random().toString(36).slice(2, 7).toUpperCase(), type, note: note || type, amount: round(amount, 2), createdAt: new Date().toISOString() });
+            document.getElementById('noveltyNote').value = '';
+            document.getElementById('noveltyAmount').value = '';
+            renderWorkNovelties();
+            renderWorkProfitSummary();
+          });
+          document.getElementById('photoBeforeInput').addEventListener('change', (e) => handleWorkPhotoUpload(e, 'before'));
+          document.getElementById('photoAfterInput').addEventListener('change', (e) => handleWorkPhotoUpload(e, 'after'));
+          document.getElementById('workForm').addEventListener('submit', handleSaveWork);
+          document.getElementById('sendClosureWhatsappBtn').addEventListener('click', sendClosureWhatsapp);
+        }
+
+        function openWorkModal(q) {
+          state.editWorkQuote = q;
+          state.editWorkNovelties = clone(q.novelties || []);
+          state.editWorkPhotos = clone(q.photos || { before: null, after: null });
+          document.getElementById('workQuoteId').value = q.quoteId;
+          document.getElementById('workModalSub').textContent = `${q.quoteId} · ${(q.customer && q.customer.nombre) || ''} · ${(q.customer && q.customer.espacio) || ''}`;
+          const stSel = document.getElementById('workStatusSelect');
+          stSel.textContent = '';
+          QUOTE_STATUSES.forEach((st) => stSel.appendChild(el('option', { value: st, text: st, selected: q.status === st })));
+          document.getElementById('workActualCost').value = Number(q.actualCost || 0);
+          document.getElementById('workClosureNote').value = q.closureNote || '';
+          document.getElementById('photoBeforeInput').value = '';
+          document.getElementById('photoAfterInput').value = '';
+          renderWorkNovelties();
+          renderWorkProfitSummary();
+          renderWorkPhotos();
+          document.getElementById('workModal').classList.remove('hidden');
+        }
+
+        function renderWorkNovelties() {
+          const wrap = document.getElementById('workNoveltiesList');
+          wrap.textContent = '';
+          if (!state.editWorkNovelties.length) {
+            wrap.appendChild(el('p', { class: 'muted small', text: 'Sin novedades registradas aún.' }));
+            return;
+          }
+          state.editWorkNovelties.forEach((n, idx) => {
+            wrap.appendChild(el('div', { style: 'display:flex; justify-content:space-between; align-items:center; gap:0.5rem; padding:0.35rem 0.5rem; border:1px solid var(--line); border-radius:8px;' }, [
+              el('span', { class: 'small', text: `[${n.type}] ${n.note}` }),
+              el('div', { style: 'display:flex; align-items:center; gap:0.45rem;' }, [
+                el('strong', { class: 'mono small', style: `color:${n.amount >= 0 ? 'var(--brand-2)' : 'var(--danger)'};`, text: formatMoney(n.amount) }),
+                el('button', { type: 'button', class: 'icon-x', text: '×', onclick: () => { state.editWorkNovelties.splice(idx, 1); renderWorkNovelties(); renderWorkProfitSummary(); } })
+              ])
+            ]));
+          });
+        }
+
+        function renderWorkProfitSummary() {
+          const q = state.editWorkQuote;
+          if (!q) return;
+          const baseVal = Number((q.totals && q.totals.total) || 0);
+          const extras = state.editWorkNovelties.reduce((acc, n) => round(acc + Number(n.amount || 0), 2), 0);
+          const finalVal = round(Math.max(0, baseVal + extras), 2);
+          const cost = Number(document.getElementById('workActualCost').value) || 0;
+          const profit = round(finalVal - cost, 2);
+          const wrap = document.getElementById('workProfitSummary');
+          wrap.textContent = '';
+          [
+            ['Cotizado', formatMoney(baseVal), ''],
+            ['Adicionales', formatMoney(extras), ''],
+            ['Total final', formatMoney(finalVal), ''],
+            ['Ganancia neta', formatMoney(profit), profit >= 0 ? 'color:var(--brand-2);' : 'color:var(--danger);']
+          ].forEach(([lbl, val, st]) => wrap.appendChild(el('div', { class: 'kpi-card', style: 'padding:0.55rem;' }, [
+            el('span', { class: 'kpi-label', text: lbl }),
+            el('strong', { class: 'kpi-val', style: `font-size:1rem; ${st}`, text: val })
+          ])));
+        }
+
+        function handleWorkPhotoUpload(e, side) {
+          const file = e.target.files[0];
+          if (!file) return;
+          const reader = new FileReader();
+          reader.onload = () => {
+            state.editWorkPhotos[side] = String(reader.result || '');
+            renderWorkPhotos();
+          };
+          reader.readAsDataURL(file);
+        }
+
+        function renderWorkPhotos() {
+          const wrap = document.getElementById('workPhotosPreview');
+          wrap.textContent = '';
+          ['before', 'after'].forEach((side) => {
+            const src = state.editWorkPhotos[side];
+            if (!src) return;
+            wrap.appendChild(el('div', { style: 'display:grid; gap:0.25rem; text-align:center;' }, [
+              el('span', { class: 'small muted', text: side === 'before' ? 'Antes' : 'Después' }),
+              el('img', { src, alt: side === 'before' ? 'Foto antes' : 'Foto después', style: 'width:110px; height:80px; object-fit:cover; border-radius:8px; border:1px solid var(--line);' }),
+              el('button', { type: 'button', class: 'btn btn-ghost btn-sm', text: 'Quitar', onclick: () => { state.editWorkPhotos[side] = null; renderWorkPhotos(); } })
+            ]));
+          });
+        }
+
+        async function handleSaveWork(e) {
+          e.preventDefault();
+          const q = state.editWorkQuote;
+          if (!q) return;
+          const payload = {
+            quoteId: q.quoteId,
+            status: document.getElementById('workStatusSelect').value,
+            actualCost: Number(document.getElementById('workActualCost').value) || 0,
+            novelties: state.editWorkNovelties,
+            closureNote: document.getElementById('workClosureNote').value.trim(),
+            closureSent: Boolean(q.closureSent)
+          };
+          try {
+            if (IS_GAS) {
+              const res = await gasCall('adminSaveQuoteWork', state.adminToken, payload);
+              if (res.services) { state.adminServices = res.services; syncLocalPublic(); }
+              const refreshed = await gasCall('adminGetData', state.adminToken);
+              applyAdminPayload(refreshed.data);
+              showToast(res.message, 'ok');
+            } else {
+              const list = localLoad(LOCAL_KEYS.quotes, []);
+              const target = list.find((x) => x.quoteId === q.quoteId);
+              if (target) {
+                const extras = payload.novelties.reduce((acc, n) => round(acc + Number(n.amount || 0), 2), 0);
+                const baseVal = Number((target.totals && target.totals.total) || 0);
+                target.status = payload.status;
+                target.novelties = payload.novelties;
+                target.actualCost = payload.actualCost;
+                target.extrasTotal = extras;
+                target.finalTotal = round(Math.max(0, baseVal + extras), 2);
+                target.profit = round(target.finalTotal - payload.actualCost, 2);
+                target.closureNote = payload.closureNote;
+                target.photos = state.editWorkPhotos;
+                localSave(LOCAL_KEYS.quotes, list);
+                state.recentQuotes = list;
+              }
+              localAuditLog('OBRA_ACTUALIZADA', `${q.quoteId} · ${payload.status}`, true);
+              showToast('Gestión de obra guardada.', 'ok');
+            }
+            document.getElementById('workModal').classList.add('hidden');
+            renderAdminAll();
+          } catch (err) { showToast(err.message, 'err'); }
+        }
+
+        function sendClosureWhatsapp() {
+          const q = state.editWorkQuote;
+          if (!q) return;
+          const cliPhone = String((q.customer && q.customer.telefono) || '').replace(/\D/g, '');
+          if (!cliPhone) { showToast('El cliente no tiene teléfono registrado.', 'err'); return; }
+          const baseVal = Number((q.totals && q.totals.total) || 0);
+          const extras = state.editWorkNovelties.reduce((acc, n) => round(acc + Number(n.amount || 0), 2), 0);
+          const finalVal = round(Math.max(0, baseVal + extras), 2);
+          const note = document.getElementById('workClosureNote').value.trim();
+          const msg = [
+            `Hola ${(q.customer && q.customer.nombre) || ''}, te saludamos de *${state.config.brandName}* 👋`,
+            '',
+            `¡Muchas gracias por confiar en nosotros! Te confirmamos la *conclusión y entrega* de tu proyecto (${q.quoteId}).`,
+            note ? `📋 *Conclusión:* ${note}` : null,
+            state.editWorkNovelties.length ? `➕ *Adicionales / novedades:* ${formatMoney(extras)}` : null,
+            `💰 *Valor final del proyecto:* ${formatMoney(finalVal)}`,
+            '',
+            'Si deseas, puedes compartirnos o solicitarnos las *fotos de Antes y Después* de la obra para tu respaldo (opcional). ¡Quedamos atentos para futuros proyectos!'
+          ].filter((l) => l !== null).join('\n');
+          q.closureSent = true;
+          window.open(`https://wa.me/${cliPhone}?text=${encodeURIComponent(msg)}`, '_blank', 'noopener,noreferrer');
+          showToast('Mensaje de cierre y agradecimiento abierto en WhatsApp.', 'ok');
         }
 
         init();
