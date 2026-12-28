@@ -39,7 +39,7 @@ const PROPS_KEYS = {
 // Hash SHA-256 de la clave inicial solicitada (si defines ADMIN_PIN en Propiedades del script, esa tiene prioridad).
 const DEFAULT_ADMIN_PIN_HASH = 'a8476735b37a541a38402a2e7037c79e2d217fe9780e5e34347156ef61eff42b';
 
-const QUOTE_STATUSES = ['Nueva', 'En revisión', 'Aprobada', 'Cancelada'];
+const QUOTE_STATUSES = ['Nueva', 'En revisión', 'Aprobada', 'En obra', 'Ejecutado', 'Entregado', 'Cancelada'];
 const ALLOWED_CURRENCIES = {
   COP: 'es-CO',
   USD: 'es-US',
@@ -810,6 +810,139 @@ function adminUpdateQuoteStatus(token, quoteId, status) {
   });
 }
 
+/**
+ * Guarda novedades de obra, costo real, estado de avance y calcula ganancia real.
+ */
+function adminSaveQuoteWork(token, payload) {
+  requireAdmin_(token);
+  if (!payload || typeof payload !== 'object') {
+    throw new Error('Datos de obra inválidos.');
+  }
+  const cleanId = sanitizeLine_(payload.quoteId, 60);
+  const cleanStatus = sanitizeLine_(payload.status, 30);
+  if (QUOTE_STATUSES.indexOf(cleanStatus) === -1) {
+    throw new Error('Estado de cotización no válido.');
+  }
+
+  const novelties = Array.isArray(payload.novelties)
+    ? payload.novelties.slice(0, 50).map(function (n) {
+        return {
+          id: sanitizeLine_(n.id, 40) || ('NOV-' + Utilities.getUuid().slice(0, 6).toUpperCase()),
+          type: sanitizeLine_(n.type, 50) || 'Observación',
+          note: sanitizeMultiline_(n.note, 500),
+          amount: roundNumber_(Number(n.amount) || 0, 2),
+          createdAt: sanitizeLine_(n.createdAt, 40) || new Date().toISOString()
+        };
+      })
+    : [];
+
+  const actualCost = Math.max(0, roundNumber_(Number(payload.actualCost) || 0, 2));
+  const closureNote = sanitizeMultiline_(payload.closureNote, 800);
+  const closureSent = Boolean(payload.closureSent);
+  const sheetId = getConfiguredSheetId_();
+
+  return withLock_(function () {
+    const config = loadConfig_();
+    let services = loadServices_();
+    const activeStatuses = ['Aprobada', 'En obra', 'Ejecutado', 'Entregado'];
+
+    if (!sheetId) {
+      const props = PropertiesService.getScriptProperties();
+      const rawQ = props.getProperty(PROPS_KEYS.quotes);
+      let listQ = [];
+      if (rawQ) { try { listQ = JSON.parse(rawQ); } catch (_e) { listQ = []; } }
+      const target = listQ.find(function (q) { return q.quoteId === cleanId; });
+      if (!target) throw new Error('No se encontró la cotización indicada.');
+
+      const extrasTotal = novelties.reduce(function (acc, n) { return roundNumber_(acc + n.amount, 2); }, 0);
+      const baseTotal = Number((target.totals && target.totals.total) || 0);
+      const finalTotal = roundNumber_(Math.max(0, baseTotal + extrasTotal), 2);
+      const profit = roundNumber_(finalTotal - actualCost, 2);
+
+      target.status = cleanStatus;
+      target.novelties = novelties;
+      target.actualCost = actualCost;
+      target.extrasTotal = extrasTotal;
+      target.finalTotal = finalTotal;
+      target.profit = profit;
+      target.closureNote = closureNote;
+      target.closureSent = closureSent;
+
+      props.setProperty(PROPS_KEYS.quotes, JSON.stringify(listQ));
+      appendAuditLog_('OBRA_ACTUALIZADA', cleanId + ' · ' + cleanStatus + ' · Ganancia: ' + profit, true);
+      return { ok: true, quote: target, services: null, message: 'Gestión de obra guardada.' };
+    }
+
+    const sheet = getOrCreateQuotesSheet_(sheetId);
+    const values = sheet.getDataRange().getValues();
+    for (let i = 1; i < values.length; i++) {
+      if (String(values[i][0]) !== cleanId) continue;
+
+      const wasDeducted = String(values[i][13] || '').toUpperCase() === 'SI';
+      let nextDeducted = wasDeducted;
+      let items = [];
+      try { items = JSON.parse(String(values[i][7] || '[]')); } catch (_e) { items = []; }
+
+      let stockChanged = false;
+      if (config.autoDeductStockOnApprove && activeStatuses.indexOf(cleanStatus) !== -1 && !wasDeducted) {
+        const svcMap = {};
+        services.forEach(function (s) { svcMap[s.id] = s; });
+        items.forEach(function (it) {
+          const svc = svcMap[it.id];
+          if (svc && svc.stock !== null && config.trackStock && Number(it.qty) > svc.stock) {
+            throw new Error('Stock insuficiente para "' + svc.name + '".');
+          }
+        });
+        items.forEach(function (it) {
+          const svc = svcMap[it.id];
+          if (svc && svc.stock !== null) {
+            svc.stock = roundNumber_(Math.max(0, svc.stock - Number(it.qty)), 3);
+            stockChanged = true;
+          }
+        });
+        nextDeducted = true;
+      } else if (activeStatuses.indexOf(cleanStatus) === -1 && wasDeducted) {
+        const svcMap = {};
+        services.forEach(function (s) { svcMap[s.id] = s; });
+        items.forEach(function (it) {
+          const svc = svcMap[it.id];
+          if (svc && svc.stock !== null) {
+            svc.stock = roundNumber_(svc.stock + Number(it.qty), 3);
+            stockChanged = true;
+          }
+        });
+        nextDeducted = false;
+      }
+      if (stockChanged) saveServices_(services);
+
+      const baseTotal = Number(values[i][11] || 0);
+      const extrasTotal = novelties.reduce(function (acc, n) { return roundNumber_(acc + n.amount, 2); }, 0);
+      const finalTotal = roundNumber_(Math.max(0, baseTotal + extrasTotal), 2);
+      const profit = roundNumber_(finalTotal - actualCost, 2);
+
+      sheet.getRange(i + 1, 13).setValue(cleanStatus);
+      sheet.getRange(i + 1, 14).setValue(nextDeducted ? 'SI' : 'NO');
+      sheet.getRange(i + 1, 15).setValue(sanitizeForSheet_(JSON.stringify(novelties)));
+      sheet.getRange(i + 1, 16).setValue(actualCost);
+      sheet.getRange(i + 1, 17).setValue(extrasTotal);
+      sheet.getRange(i + 1, 18).setValue(finalTotal);
+      sheet.getRange(i + 1, 19).setValue(profit);
+      sheet.getRange(i + 1, 20).setValue(closureSent ? 'SI' : 'NO');
+
+      appendAuditLog_('OBRA_ACTUALIZADA', cleanId + ' · ' + cleanStatus + ' · Ganancia: ' + profit, true);
+      return {
+        ok: true,
+        quoteId: cleanId,
+        status: cleanStatus,
+        stockDeducted: nextDeducted,
+        services: stockChanged ? services : null,
+        message: 'Gestión de obra actualizada.'
+      };
+    }
+    throw new Error('No se encontró la cotización indicada.');
+  });
+}
+
 function buildAdminPayload_() {
   const config = loadConfig_();
   const services = loadServices_();
@@ -1093,26 +1226,39 @@ function loadRecentQuotes_(limit) {
       const r = rows[i];
       let items = [];
       try { items = JSON.parse(String(r[7] || '[]')); } catch (_e) { items = []; }
-      results.push({
-        quoteId: String(r[0] || ''),
-        createdAt: String(r[1] || ''),
-        customer: {
-          nombre: String(r[2] || ''),
-          telefono: String(r[3] || ''),
-          correo: String(r[4] || ''),
-          espacio: String(r[5] || ''),
-          notas: String(r[6] || '')
-        },
-        items: items,
-        totals: {
-          subtotal: Number(r[8] || 0),
-          discountAmount: Number(r[9] || 0),
-          taxAmount: Number(r[10] || 0),
-          total: Number(r[11] || 0)
-        },
-        status: String(r[12] || 'Nueva'),
-        stockDeducted: String(r[13] || '').toUpperCase() === 'SI'
-      });
+        let novelties = [];
+        try { novelties = JSON.parse(String(r[14] || '[]')); } catch (_e) { novelties = []; }
+        const baseTotal = Number(r[11] || 0);
+        const actualCost = Number(r[15] || 0);
+        const extrasTotal = Number(r[16] || 0);
+        const finalTotal = r[17] !== '' && r[17] != null ? Number(r[17]) : roundNumber_(baseTotal + extrasTotal, 2);
+        const profit = r[18] !== '' && r[18] != null ? Number(r[18]) : roundNumber_(finalTotal - actualCost, 2);
+        results.push({
+          quoteId: String(r[0] || ''),
+          createdAt: String(r[1] || ''),
+          customer: {
+            nombre: String(r[2] || ''),
+            telefono: String(r[3] || ''),
+            correo: String(r[4] || ''),
+            espacio: String(r[5] || ''),
+            notas: String(r[6] || '')
+          },
+          items: items,
+          totals: {
+            subtotal: Number(r[8] || 0),
+            discountAmount: Number(r[9] || 0),
+            taxAmount: Number(r[10] || 0),
+            total: baseTotal
+          },
+          status: String(r[12] || 'Nueva'),
+          stockDeducted: String(r[13] || '').toUpperCase() === 'SI',
+          novelties: Array.isArray(novelties) ? novelties : [],
+          actualCost: actualCost,
+          extrasTotal: extrasTotal,
+          finalTotal: finalTotal,
+          profit: profit,
+          closureSent: String(r[19] || '').toUpperCase() === 'SI'
+        });
     }
     return results;
   } catch (err) {
@@ -1159,7 +1305,8 @@ function getOrCreateQuotesSheet_(sheetId) {
     sheet.appendRow([
       'ID Cotización', 'Fecha (ISO)', 'Cliente', 'Teléfono / WhatsApp', 'Correo',
       'Tipo de proyecto', 'Notas', 'Ítems (JSON)', 'Subtotal', 'Descuentos',
-      'Impuesto', 'Total', 'Estado', 'Stock descontado'
+      'Impuesto', 'Total', 'Estado', 'Stock descontado',
+      'Novedades (JSON)', 'Costo real', 'Adicionales', 'Total final', 'Ganancia', 'Cierre enviado'
     ]);
   }
   return sheet;
