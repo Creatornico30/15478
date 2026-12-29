@@ -40,6 +40,14 @@ const PROPS_KEYS = {
 const DEFAULT_ADMIN_PIN_HASH = 'a8476735b37a541a38402a2e7037c79e2d217fe9780e5e34347156ef61eff42b';
 
 const QUOTE_STATUSES = ['Nueva', 'En revisión', 'Aprobada', 'En obra', 'Ejecutado', 'Entregado', 'Cancelada'];
+const STATUS_ORDER = {
+  'Nueva': 0,
+  'En revisión': 1,
+  'Aprobada': 2,
+  'En obra': 3,
+  'Ejecutado': 4,
+  'Entregado': 5
+};
 const ALLOWED_CURRENCIES = {
   COP: 'es-CO',
   USD: 'es-US',
@@ -380,6 +388,7 @@ function submitQuote(payload) {
     quoteId: quoteId,
     createdAt: now.toISOString(),
     status: 'Nueva',
+    statusHistory: [{ from: null, to: 'Nueva', reason: 'Cotización generada', changedAt: now.toISOString() }],
     stockDeducted: false,
     customer: {
       nombre: nombre,
@@ -727,28 +736,58 @@ function adminForceSync(token) {
   });
 }
 
+function validateStatusTransition_(fromStatus, toStatus, reason) {
+  if (fromStatus === toStatus) return false;
+  if (fromStatus === 'Entregado' || fromStatus === 'Cancelada') {
+    throw new Error('No se puede cambiar el estado de una obra ya finalizada o cancelada.');
+  }
+  if (toStatus !== 'Cancelada') {
+    const fromIdx = STATUS_ORDER[fromStatus] !== undefined ? STATUS_ORDER[fromStatus] : 0;
+    const toIdx = STATUS_ORDER[toStatus] !== undefined ? STATUS_ORDER[toStatus] : 0;
+    if (toIdx < fromIdx) {
+      throw new Error('No se permite retroceder de estado (de "' + fromStatus + '" a "' + toStatus + '").');
+    }
+  }
+  const cleanReason = sanitizeLine_(reason, 300);
+  if (!cleanReason || cleanReason.length < 3) {
+    throw new Error('Debes ingresar una justificación (mínimo 3 caracteres) para cambiar de estado.');
+  }
+  return true;
+}
+
 /**
- * Actualiza el estado de una cotización y, si está activado autoDeductStockOnApprove,
- * descuenta automáticamente el stock al aprobar o lo restaura si se revierte/cancela.
+ * Actualiza el estado de una cotización (solo avance + justificación obligatoria)
+ * y descuenta stock automáticamente al aprobar/iniciar obra.
  */
-function adminUpdateQuoteStatus(token, quoteId, status) {
+function adminUpdateQuoteStatus(token, quoteId, status, reason) {
   requireAdmin_(token);
   const cleanId = sanitizeLine_(quoteId, 60);
   const cleanStatus = sanitizeLine_(status, 30);
+  const cleanReason = sanitizeLine_(reason, 300);
   if (QUOTE_STATUSES.indexOf(cleanStatus) === -1) {
     throw new Error('Estado de cotización no válido.');
   }
   const sheetId = getConfiguredSheetId_();
   if (!sheetId) {
-    throw new Error('Conecta APP_SHEET_ID en Propiedades del script para gestionar el historial de cotizaciones.');
+    throw new Error('Conecta APP_SHEET_ID en Propiedades del script para gestionar el historial en Sheets.');
   }
 
   return withLock_(function () {
     const config = loadConfig_();
     const sheet = getOrCreateQuotesSheet_(sheetId);
     const values = sheet.getDataRange().getValues();
+    const activeStatuses = ['Aprobada', 'En obra', 'Ejecutado', 'Entregado'];
     for (let i = 1; i < values.length; i++) {
       if (String(values[i][0]) !== cleanId) continue;
+
+      const currentStatus = String(values[i][12] || 'Nueva');
+      const changed = validateStatusTransition_(currentStatus, cleanStatus, cleanReason);
+      let history = [];
+      try { history = JSON.parse(String(values[i][20] || '[]')); } catch (_e) { history = []; }
+      if (!Array.isArray(history)) history = [];
+      if (changed) {
+        history.push({ from: currentStatus, to: cleanStatus, reason: cleanReason, changedAt: new Date().toISOString() });
+      }
 
       const wasDeducted = String(values[i][13] || '').toUpperCase() === 'SI';
       let nextDeducted = wasDeducted;
@@ -759,8 +798,7 @@ function adminUpdateQuoteStatus(token, quoteId, status) {
       let stockChanged = false;
       let stockMessage = '';
 
-      if (config.autoDeductStockOnApprove && cleanStatus === 'Aprobada' && !wasDeducted) {
-        // Validar stock disponible antes de descontar nada (operación todo o nada).
+      if (config.autoDeductStockOnApprove && activeStatuses.indexOf(cleanStatus) !== -1 && !wasDeducted) {
         const svcMap = {};
         services.forEach(function (s) { svcMap[s.id] = s; });
         items.forEach(function (it) {
@@ -778,8 +816,7 @@ function adminUpdateQuoteStatus(token, quoteId, status) {
         });
         nextDeducted = true;
         stockMessage = stockChanged ? ' Stock descontado automáticamente.' : '';
-      } else if (cleanStatus !== 'Aprobada' && wasDeducted) {
-        // Revertir descuento de stock si una cotización aprobada se cancela o vuelve a revisión.
+      } else if (activeStatuses.indexOf(cleanStatus) === -1 && wasDeducted) {
         const svcMap = {};
         services.forEach(function (s) { svcMap[s.id] = s; });
         items.forEach(function (it) {
@@ -796,11 +833,17 @@ function adminUpdateQuoteStatus(token, quoteId, status) {
       if (stockChanged) saveServices_(services);
       sheet.getRange(i + 1, 13).setValue(cleanStatus);
       sheet.getRange(i + 1, 14).setValue(nextDeducted ? 'SI' : 'NO');
+      sheet.getRange(i + 1, 21).setValue(sanitizeForSheet_(JSON.stringify(history)));
+
+      if (changed) {
+        appendAuditLog_('ESTADO_ACTUALIZADO', cleanId + ': ' + currentStatus + ' → ' + cleanStatus + ' (' + cleanReason + ')', true);
+      }
 
       return {
         ok: true,
         quoteId: cleanId,
         status: cleanStatus,
+        statusHistory: history,
         stockDeducted: nextDeducted,
         services: stockChanged ? services : null,
         message: 'Estado actualizado.' + stockMessage
@@ -854,6 +897,18 @@ function adminSaveQuoteWork(token, payload) {
       const target = listQ.find(function (q) { return q.quoteId === cleanId; });
       if (!target) throw new Error('No se encontró la cotización indicada.');
 
+      const currentStatus = target.status || 'Nueva';
+      const changed = validateStatusTransition_(currentStatus, cleanStatus, payload.statusReason);
+      if (!Array.isArray(target.statusHistory)) target.statusHistory = [];
+      if (changed) {
+        target.statusHistory.push({
+          from: currentStatus,
+          to: cleanStatus,
+          reason: sanitizeLine_(payload.statusReason, 300),
+          changedAt: new Date().toISOString()
+        });
+      }
+
       const extrasTotal = novelties.reduce(function (acc, n) { return roundNumber_(acc + n.amount, 2); }, 0);
       const baseTotal = Number((target.totals && target.totals.total) || 0);
       const finalTotal = roundNumber_(Math.max(0, baseTotal + extrasTotal), 2);
@@ -869,7 +924,7 @@ function adminSaveQuoteWork(token, payload) {
       target.closureSent = closureSent;
 
       props.setProperty(PROPS_KEYS.quotes, JSON.stringify(listQ));
-      appendAuditLog_('OBRA_ACTUALIZADA', cleanId + ' · ' + cleanStatus + ' · Ganancia: ' + profit, true);
+      appendAuditLog_('OBRA_ACTUALIZADA', cleanId + ' · ' + cleanStatus + (changed ? ' (' + sanitizeLine_(payload.statusReason, 120) + ')' : '') + ' · Ganancia: ' + profit, true);
       return { ok: true, quote: target, services: null, message: 'Gestión de obra guardada.' };
     }
 
@@ -877,6 +932,20 @@ function adminSaveQuoteWork(token, payload) {
     const values = sheet.getDataRange().getValues();
     for (let i = 1; i < values.length; i++) {
       if (String(values[i][0]) !== cleanId) continue;
+
+      const currentStatus = String(values[i][12] || 'Nueva');
+      const changed = validateStatusTransition_(currentStatus, cleanStatus, payload.statusReason);
+      let history = [];
+      try { history = JSON.parse(String(values[i][20] || '[]')); } catch (_e) { history = []; }
+      if (!Array.isArray(history)) history = [];
+      if (changed) {
+        history.push({
+          from: currentStatus,
+          to: cleanStatus,
+          reason: sanitizeLine_(payload.statusReason, 300),
+          changedAt: new Date().toISOString()
+        });
+      }
 
       const wasDeducted = String(values[i][13] || '').toUpperCase() === 'SI';
       let nextDeducted = wasDeducted;
@@ -928,6 +997,7 @@ function adminSaveQuoteWork(token, payload) {
       sheet.getRange(i + 1, 18).setValue(finalTotal);
       sheet.getRange(i + 1, 19).setValue(profit);
       sheet.getRange(i + 1, 20).setValue(closureSent ? 'SI' : 'NO');
+      sheet.getRange(i + 1, 21).setValue(sanitizeForSheet_(JSON.stringify(history)));
 
       appendAuditLog_('OBRA_ACTUALIZADA', cleanId + ' · ' + cleanStatus + ' · Ganancia: ' + profit, true);
       return {
@@ -1233,6 +1303,8 @@ function loadRecentQuotes_(limit) {
         const extrasTotal = Number(r[16] || 0);
         const finalTotal = r[17] !== '' && r[17] != null ? Number(r[17]) : roundNumber_(baseTotal + extrasTotal, 2);
         const profit = r[18] !== '' && r[18] != null ? Number(r[18]) : roundNumber_(finalTotal - actualCost, 2);
+        let statusHistory = [];
+        try { statusHistory = JSON.parse(String(r[20] || '[]')); } catch (_e) { statusHistory = []; }
         results.push({
           quoteId: String(r[0] || ''),
           createdAt: String(r[1] || ''),
@@ -1251,6 +1323,7 @@ function loadRecentQuotes_(limit) {
             total: baseTotal
           },
           status: String(r[12] || 'Nueva'),
+          statusHistory: Array.isArray(statusHistory) ? statusHistory : [],
           stockDeducted: String(r[13] || '').toUpperCase() === 'SI',
           novelties: Array.isArray(novelties) ? novelties : [],
           actualCost: actualCost,
@@ -1306,7 +1379,7 @@ function getOrCreateQuotesSheet_(sheetId) {
       'ID Cotización', 'Fecha (ISO)', 'Cliente', 'Teléfono / WhatsApp', 'Correo',
       'Tipo de proyecto', 'Notas', 'Ítems (JSON)', 'Subtotal', 'Descuentos',
       'Impuesto', 'Total', 'Estado', 'Stock descontado',
-      'Novedades (JSON)', 'Costo real', 'Adicionales', 'Total final', 'Ganancia', 'Cierre enviado'
+      'Novedades (JSON)', 'Costo real', 'Adicionales', 'Total final', 'Ganancia', 'Cierre enviado', 'Historial estados (JSON)'
     ]);
   }
   return sheet;
