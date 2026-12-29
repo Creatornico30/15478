@@ -805,7 +805,7 @@
           <input type="hidden" id="workQuoteId" />
           <div class="form-grid-2">
             <label>
-              Estado de avance
+              Estado de avance (solo avanza)
               <select id="workStatusSelect"></select>
             </label>
             <label>
@@ -813,6 +813,10 @@
               <input type="number" id="workActualCost" min="0" step="0.01" value="0" />
             </label>
           </div>
+          <label id="workStatusReasonWrap" class="hidden">
+            Justificación del cambio de estado (obligatoria)
+            <input type="text" id="workStatusReason" maxlength="300" placeholder="Ej: Cliente aprobó presupuesto y se inicia obra" />
+          </label>
 
           <div class="panel" style="background: rgba(11,18,32,0.6); box-shadow: none; padding: 0.8rem; display: grid; gap: 0.55rem;">
             <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem;">
@@ -850,6 +854,11 @@
             Conclusión de obra y nota de entrega
             <textarea id="workClosureNote" rows="2" placeholder="Ej: Obra ejecutada según especificaciones, limpieza final realizada y garantía activa."></textarea>
           </label>
+
+          <div class="panel" style="background: rgba(11,18,32,0.5); box-shadow: none; padding: 0.75rem; display: grid; gap: 0.45rem;">
+            <strong class="small">Historial de estados</strong>
+            <div id="workStatusHistoryList" style="display: grid; gap: 0.35rem;"></div>
+          </div>
 
           <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem;">
             <button type="button" class="btn btn-secondary" id="sendClosureWhatsappBtn">Enviar cierre y agradecimiento (WhatsApp)</button>
@@ -965,6 +974,12 @@
 
         const CURRENCY_LOCALES = { COP: 'es-CO', USD: 'es-US', MXN: 'es-MX', EUR: 'es-ES', PEN: 'es-PE', CLP: 'es-CL', ARS: 'es-AR' };
         const QUOTE_STATUSES = ['Nueva', 'En revisión', 'Aprobada', 'En obra', 'Ejecutado', 'Entregado', 'Cancelada'];
+        const STATUS_ORDER = { 'Nueva': 0, 'En revisión': 1, 'Aprobada': 2, 'En obra': 3, 'Ejecutado': 4, 'Entregado': 5 };
+        function getAllowedNextStatuses(current) {
+          if (current === 'Entregado' || current === 'Cancelada') return [current];
+          const curIdx = STATUS_ORDER[current] !== undefined ? STATUS_ORDER[current] : 0;
+          return QUOTE_STATUSES.filter((st) => st === 'Cancelada' || (STATUS_ORDER[st] !== undefined && STATUS_ORDER[st] >= curIdx));
+        }
 
         const state = {
           config: clone(DEFAULT_LOCAL_CONFIG),
@@ -1560,7 +1575,8 @@
             } else {
               if (payload.website) throw new Error('Solicitud rechazada.');
               const quoteId = 'DEMO-' + Date.now().toString().slice(-6);
-              res = { ok: true, quoteId, createdAt: new Date().toISOString(), items: calc.items, totals: calc, customer: payload.customer, status: 'Nueva', stockDeducted: false, message: '¡Cotización generada en modo local!' };
+              const nowIso = new Date().toISOString();
+              res = { ok: true, quoteId, createdAt: nowIso, items: calc.items, totals: calc, customer: payload.customer, status: 'Nueva', statusHistory: [{ from: null, to: 'Nueva', reason: 'Cotización generada', changedAt: nowIso }], stockDeducted: false, message: '¡Cotización generada en modo local!' };
               const list = localLoad(LOCAL_KEYS.quotes, []); list.unshift(res); localSave(LOCAL_KEYS.quotes, list.slice(0, 100)); state.recentQuotes = list;
             }
             state.lastQuote = Object.assign({ customer: payload.customer }, res);
@@ -2172,37 +2188,51 @@
           if (!filtered.length) { wrap.appendChild(el('div', { class: 'empty-state', text: 'No hay cotizaciones que coincidan con el filtro.' })); return; }
 
           filtered.forEach((q) => {
-            const sel = el('select', { style: 'width:auto; min-width:138px;' }, QUOTE_STATUSES.map((st) => el('option', { value: st, text: st, selected: q.status === st })));
+            const allowed = getAllowedNextStatuses(q.status);
+            const sel = el('select', { style: 'width:auto; min-width:138px;', disabled: allowed.length <= 1 }, allowed.map((st) => el('option', { value: st, text: st, selected: q.status === st })));
             sel.addEventListener('change', async () => {
               const nextStatus = sel.value;
+              if (nextStatus === q.status) return;
+              const reason = prompt(`Justificación obligatoria para cambiar de "${q.status}" a "${nextStatus}":`);
+              if (!reason || reason.trim().length < 3) {
+                sel.value = q.status;
+                showToast('Debes ingresar una justificación (mínimo 3 caracteres) para cambiar de estado.', 'err');
+                return;
+              }
+              const cleanReason = reason.trim();
               try {
                 if (IS_GAS) {
-                  const res = await gasCall('adminUpdateQuoteStatus', state.adminToken, q.quoteId, nextStatus);
+                  const res = await gasCall('adminUpdateQuoteStatus', state.adminToken, q.quoteId, nextStatus, cleanReason);
                   q.status = res.status; q.stockDeducted = res.stockDeducted;
+                  if (res.statusHistory) q.statusHistory = res.statusHistory;
                   if (res.services) { state.adminServices = res.services; syncLocalPublic(); }
                   showToast(res.message, 'ok');
                 } else {
                   const wasDed = Boolean(q.stockDeducted);
                   let nextDed = wasDed;
                   let msg = 'Estado actualizado.';
-                  if (state.config.autoDeductStockOnApprove && nextStatus === 'Aprobada' && !wasDed) {
+                  const activeSt = ['Aprobada', 'En obra', 'Ejecutado', 'Entregado'];
+                  if (state.config.autoDeductStockOnApprove && activeSt.includes(nextStatus) && !wasDed) {
                     for (const it of (q.items || [])) {
                       const s = state.adminServices.find((x) => x.id === it.id);
                       if (s && s.stock !== null && state.config.trackStock && it.qty > s.stock) throw new Error(`Stock insuficiente para "${s.name}".`);
                     }
                     (q.items || []).forEach((it) => { const s = state.adminServices.find((x) => x.id === it.id); if (s && s.stock !== null) s.stock = round(Math.max(0, s.stock - it.qty), 3); });
                     nextDed = true; msg += ' Stock descontado automáticamente.';
-                  } else if (nextStatus !== 'Aprobada' && wasDed) {
+                  } else if (!activeSt.includes(nextStatus) && wasDed) {
                     (q.items || []).forEach((it) => { const s = state.adminServices.find((x) => x.id === it.id); if (s && s.stock !== null) s.stock = round(s.stock + it.qty, 3); });
                     nextDed = false; msg += ' Stock restaurado automáticamente.';
                   }
+                  if (!Array.isArray(q.statusHistory)) q.statusHistory = [];
+                  q.statusHistory.push({ from: q.status, to: nextStatus, reason: cleanReason, changedAt: new Date().toISOString() });
                   q.status = nextStatus; q.stockDeducted = nextDed;
                   localSave(LOCAL_KEYS.services, state.adminServices);
                   localSave(LOCAL_KEYS.quotes, state.recentQuotes);
+                  localAuditLog('ESTADO_ACTUALIZADO', `${q.quoteId}: ${q.status} (${cleanReason})`, true);
                   syncLocalPublic();
                   showToast(msg, 'ok');
                 }
-                renderAdminServicesTable(); renderAdminQuotes(); renderAdminKpis();
+                renderAdminServicesTable(); renderAdminQuotes(); renderAdminDashboard(); renderAdminKpis();
               } catch (err) { sel.value = q.status; showToast(err.message, 'err'); }
             });
 
@@ -2223,6 +2253,7 @@
               ]),
               el('div', { class: 'small muted', text: (q.items || []).map((i) => `${i.name} (${i.qty} ${i.unit})`).join(' · ') }),
               (q.novelties && q.novelties.length) || q.actualCost > 0 ? el('div', { class: 'small', style: 'color:#b7f6e2;', text: `Novedades: ${(q.novelties || []).length} (${formatMoney(q.extrasTotal || 0)}) · Costo real: ${formatMoney(q.actualCost || 0)} · Ganancia: ${formatMoney(q.profit !== undefined ? q.profit : ((q.finalTotal || q.totals.total) - (q.actualCost || 0)))}` }) : null,
+              (q.statusHistory && q.statusHistory.length) ? el('div', { class: 'small muted', text: `Historial: ${q.statusHistory.map((h) => `${h.to}${h.reason ? ` (${h.reason})` : ''}`).join(' → ')}` }) : null,
               q.customer.notas ? el('div', { class: 'small', text: `Notas: ${q.customer.notas}` }) : null
             ]));
           });
@@ -2425,6 +2456,11 @@
             renderWorkNovelties();
             renderWorkProfitSummary();
           });
+          document.getElementById('workStatusSelect').addEventListener('change', (e) => {
+            const changed = state.editWorkQuote && e.target.value !== state.editWorkQuote.status;
+            document.getElementById('workStatusReasonWrap').classList.toggle('hidden', !changed);
+            if (changed) document.getElementById('workStatusReason').focus();
+          });
           document.getElementById('photoBeforeInput').addEventListener('change', (e) => handleWorkPhotoUpload(e, 'before'));
           document.getElementById('photoAfterInput').addEventListener('change', (e) => handleWorkPhotoUpload(e, 'after'));
           document.getElementById('workForm').addEventListener('submit', handleSaveWork);
@@ -2439,7 +2475,11 @@
           document.getElementById('workModalSub').textContent = `${q.quoteId} · ${(q.customer && q.customer.nombre) || ''} · ${(q.customer && q.customer.espacio) || ''}`;
           const stSel = document.getElementById('workStatusSelect');
           stSel.textContent = '';
-          QUOTE_STATUSES.forEach((st) => stSel.appendChild(el('option', { value: st, text: st, selected: q.status === st })));
+          const allowed = getAllowedNextStatuses(q.status);
+          allowed.forEach((st) => stSel.appendChild(el('option', { value: st, text: st, selected: q.status === st })));
+          stSel.disabled = allowed.length <= 1;
+          document.getElementById('workStatusReason').value = '';
+          document.getElementById('workStatusReasonWrap').classList.add('hidden');
           document.getElementById('workActualCost').value = Number(q.actualCost || 0);
           document.getElementById('workClosureNote').value = q.closureNote || '';
           document.getElementById('photoBeforeInput').value = '';
@@ -2447,7 +2487,26 @@
           renderWorkNovelties();
           renderWorkProfitSummary();
           renderWorkPhotos();
+          renderWorkStatusHistory(q.statusHistory || []);
           document.getElementById('workModal').classList.remove('hidden');
+        }
+
+        function renderWorkStatusHistory(history) {
+          const wrap = document.getElementById('workStatusHistoryList');
+          wrap.textContent = '';
+          if (!history || !history.length) {
+            wrap.appendChild(el('p', { class: 'muted small', text: 'Sin cambios de estado registrados.' }));
+            return;
+          }
+          history.slice().reverse().forEach((h) => {
+            wrap.appendChild(el('div', { style: 'display:flex; justify-content:space-between; align-items:flex-start; gap:0.5rem; font-size:0.82rem; border-bottom:1px solid var(--line); padding-bottom:0.3rem;' }, [
+              el('span', {}, [
+                el('strong', { text: h.from ? `${h.from} → ${h.to}` : h.to }),
+                h.reason ? el('span', { class: 'muted', text: ` · ${h.reason}` }) : null
+              ]),
+              el('span', { class: 'muted mono', style: 'font-size:0.75rem; white-space:nowrap;', text: h.changedAt ? new Date(h.changedAt).toLocaleString(state.config.locale || 'es-CO') : '' })
+            ]));
+          });
         }
 
         function renderWorkNovelties() {
@@ -2518,9 +2577,17 @@
           e.preventDefault();
           const q = state.editWorkQuote;
           if (!q) return;
+          const nextStatus = document.getElementById('workStatusSelect').value;
+          const statusReason = document.getElementById('workStatusReason').value.trim();
+          if (nextStatus !== q.status && statusReason.length < 3) {
+            showToast('Debes ingresar una justificación (mínimo 3 caracteres) para cambiar de estado.', 'err');
+            document.getElementById('workStatusReason').focus();
+            return;
+          }
           const payload = {
             quoteId: q.quoteId,
-            status: document.getElementById('workStatusSelect').value,
+            status: nextStatus,
+            statusReason: statusReason,
             actualCost: Number(document.getElementById('workActualCost').value) || 0,
             novelties: state.editWorkNovelties,
             closureNote: document.getElementById('workClosureNote').value.trim(),
@@ -2539,6 +2606,10 @@
               if (target) {
                 const extras = payload.novelties.reduce((acc, n) => round(acc + Number(n.amount || 0), 2), 0);
                 const baseVal = Number((target.totals && target.totals.total) || 0);
+                if (payload.status !== target.status) {
+                  if (!Array.isArray(target.statusHistory)) target.statusHistory = [];
+                  target.statusHistory.push({ from: target.status, to: payload.status, reason: statusReason, changedAt: new Date().toISOString() });
+                }
                 target.status = payload.status;
                 target.novelties = payload.novelties;
                 target.actualCost = payload.actualCost;
@@ -2550,7 +2621,7 @@
                 localSave(LOCAL_KEYS.quotes, list);
                 state.recentQuotes = list;
               }
-              localAuditLog('OBRA_ACTUALIZADA', `${q.quoteId} · ${payload.status}`, true);
+              localAuditLog('OBRA_ACTUALIZADA', `${q.quoteId} · ${payload.status}${statusReason ? ` (${statusReason})` : ''}`, true);
               showToast('Gestión de obra guardada.', 'ok');
             }
             document.getElementById('workModal').classList.add('hidden');
